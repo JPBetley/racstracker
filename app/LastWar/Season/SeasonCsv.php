@@ -27,7 +27,7 @@ class SeasonCsv
         }
 
         fputcsv($handle, [
-            'season', 'taken_at', 'round', 'faction', 'our_faction', 'matchup_rank', 'tier', 'spice_rank', 'abbr', 'name',
+            'season', 'taken_at', 'round', 'faction', 'our_faction', 'matchup_rank', 'tier', 'spice_rank', 'overall_rank', 'abbr', 'name',
             'warzone', 'spice', 'spice_at_reset', 'power', 'production_per_hour', 'production_measured', 'ancillary_buildings',
             'full_wipe_loss', ...array_keys($lossColumns), 'alliance_id',
         ], escape: '');
@@ -42,6 +42,7 @@ class SeasonCsv
                 $alliance->matchupRank,
                 SeasonTiers::labelFor($alliance->matchupRank),
                 $alliance->spiceRank,
+                $alliance->overallRank,
                 $alliance->abbr,
                 $alliance->name,
                 $alliance->warzone,

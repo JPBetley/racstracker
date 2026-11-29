@@ -202,7 +202,32 @@ test('the standings download as a csv', function () {
             'season' => 'Season 3',
             'production_per_hour' => '4200',
             'production_measured' => 'yes',
+            'overall_rank' => '26',
         ]);
+});
+
+test('each alliance shows its place by spice across both factions', function () {
+    [$user, $team] = spiceTeam(TeamRole::Member);
+    $snapshot = spiceSnapshot($team);
+
+    // Both factions run 19M down to 5M in step; RACS's 6M sits below 25 of them.
+    expect($snapshot->standings()->pluck('overallRank', 'abbr')->only(['F1R1', 'F2R1', 'F1R2', 'RACS'])->all())
+        ->toBe(['F1R1' => 1, 'F1R2' => 3, 'RACS' => 26, 'F2R1' => 1]);
+
+    Livewire::actingAs($user)
+        ->test('pages::season.index')
+        ->assertSeeInOrder(['data-test="spice-overall-RACS"', '26'], false);
+});
+
+test('alliances without spice are left out of the overall ranking', function () {
+    [, $team] = spiceTeam();
+    $snapshot = SeasonSnapshot::factory()->for($team)->for($team->currentSeason())->create(['alliances' => [
+        SeasonSnapshotFactory::alliance(['alliance_id' => 'a', 'abbr' => 'A', 'spice' => 3_000_000]),
+        SeasonSnapshotFactory::alliance(['alliance_id' => 'b', 'abbr' => 'B', 'faction' => 2, 'spice' => null]),
+        SeasonSnapshotFactory::alliance(['alliance_id' => 'c', 'abbr' => 'C', 'faction' => 2, 'matchup_rank' => 2, 'spice' => 5_000_000]),
+    ]]);
+
+    expect($snapshot->standings()->pluck('overallRank', 'abbr')->all())->toBe(['A' => 2, 'B' => null, 'C' => 1]);
 });
 
 test('the refresh job stores the standings it reads', function () {

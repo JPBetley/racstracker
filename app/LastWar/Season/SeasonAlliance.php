@@ -9,6 +9,9 @@ namespace App\LastWar\Season;
  * (Alliance Center) one share and each ancillary building another. Destroying the main
  * building also wins the battle. Losses are worked out on its current spice, since
  * that is what a battle takes from.
+ *
+ * `spiceRank` is the game's place for it within its own faction. `overallRank` is
+ * worked out here across both factions by spice, since the game ranks only per faction.
  */
 final readonly class SeasonAlliance
 {
@@ -27,12 +30,13 @@ final readonly class SeasonAlliance
         public ?int $ancillaries,
         public ?int $productionRate,
         public bool $productionMeasured,
+        public ?int $overallRank = null,
     ) {}
 
     /**
      * @param  array<string, mixed>  $row
      */
-    public static function fromArray(array $row, SeasonRules $rules): self
+    public static function fromArray(array $row, SeasonRules $rules, ?int $overallRank = null): self
     {
         return new self(
             rules: $rules,
@@ -49,6 +53,7 @@ final readonly class SeasonAlliance
             ancillaries: $row['ancillaries'] ?? null,
             productionRate: $row['production_rate'] ?? null,
             productionMeasured: (bool) ($row['production_measured'] ?? false),
+            overallRank: $overallRank,
         );
     }
 

@@ -55,7 +55,14 @@ new class extends Component
         <div>
             <flux:heading size="lg">{{ __('Spice at Risk') }}</flux:heading>
             <flux:subheading>
-                {{ $this->ourAlliance ? __(':abbr holds :spice', ['abbr' => $this->ourAlliance->abbr, 'spice' => Number::format($this->ourAlliance->spice ?? 0)]) : __('What a battle could cost us') }}
+                @if ($this->ourAlliance)
+                    {{ __(':abbr holds :spice', ['abbr' => $this->ourAlliance->abbr, 'spice' => Number::format($this->ourAlliance->spice ?? 0)]) }}
+                    @if ($this->ourAlliance->overallRank)
+                        · <span data-test="dashboard-spice-overall">{{ __('#:rank overall', ['rank' => $this->ourAlliance->overallRank]) }}</span>
+                    @endif
+                @else
+                    {{ __('What a battle could cost us') }}
+                @endif
             </flux:subheading>
         </div>
 

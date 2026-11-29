@@ -281,6 +281,7 @@ test('the spice at risk card shows our losses and the richest enemy in our tier'
     Livewire::actingAs($user)
         ->test('spice-at-risk')
         ->assertSee('RACS holds 6,000,000')
+        ->assertSee('#2 overall')
         ->assertSeeInOrder(['Full wipe', '1,800,000'])
         ->assertSeeInOrder(['Main building', '600,000'])
         ->assertSeeInOrder(['Each ancillary', '300,000'])

@@ -55,11 +55,31 @@ class SeasonSnapshot extends Model
     public function standings(): Collection
     {
         $rules = $this->season?->rules() ?? SeasonRules::defaults();
+        $overallRanks = $this->overallRanks();
 
         return collect($this->alliances)
-            ->map(fn (array $row): SeasonAlliance => SeasonAlliance::fromArray($row, $rules))
+            ->map(fn (array $row): SeasonAlliance => SeasonAlliance::fromArray($row, $rules, $overallRanks[$row['alliance_id']] ?? null))
             ->sortBy([['faction', 'asc'], ['matchupRank', 'asc']])
             ->values();
+    }
+
+    /**
+     * Each alliance's place by spice across both factions, keyed by alliance ID.
+     *
+     * Alliances on equal spice share a place, and the next place is skipped. Alliances
+     * with no spice read are left unranked.
+     *
+     * @return array<string, int>
+     */
+    private function overallRanks(): array
+    {
+        $spice = collect($this->alliances)
+            ->filter(fn (array $row): bool => ($row['spice'] ?? null) !== null)
+            ->mapWithKeys(fn (array $row): array => [$row['alliance_id'] => (int) $row['spice']]);
+
+        return $spice
+            ->map(fn (int $amount): int => 1 + $spice->filter(fn (int $other): bool => $other > $amount)->count())
+            ->all();
     }
 
     /**

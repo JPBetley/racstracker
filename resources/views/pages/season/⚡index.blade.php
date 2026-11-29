@@ -394,7 +394,7 @@ new #[Title('Spice')] class extends Component
                                 <flux:accordion.content>
                                     <flux:table>
                                         <flux:table.columns>
-                                            <flux:table.column class="w-10">#</flux:table.column>
+                                            <flux:table.column class="w-10"><span title="{{ __('Rank in faction, and overall across both factions below it') }}">#</span></flux:table.column>
                                             <flux:table.column>{{ __('Alliance') }}</flux:table.column>
                                             <flux:table.column align="end">{{ __('Spice') }}</flux:table.column>
                                             <flux:table.column align="end">{{ __('Per hour') }}</flux:table.column>
@@ -409,7 +409,12 @@ new #[Title('Spice')] class extends Component
                                                     :class="$ours ? 'bg-green-50 dark:bg-green-950/40' : ''"
                                                     data-test="spice-row-{{ $alliance->abbr }}"
                                                 >
-                                                    <flux:table.cell class="tabular-nums">{{ $alliance->matchupRank }}</flux:table.cell>
+                                                    <flux:table.cell class="tabular-nums">
+                                                        <div class="font-medium text-zinc-800 dark:text-white">{{ $alliance->matchupRank }}</div>
+                                                        @if ($alliance->overallRank)
+                                                            <div class="text-xs text-zinc-500 dark:text-zinc-400" title="{{ __('Overall, by spice across both factions') }}" data-test="spice-overall-{{ $alliance->abbr }}">{{ $alliance->overallRank }}</div>
+                                                        @endif
+                                                    </flux:table.cell>
                                                     <flux:table.cell>
                                                         <div class="font-medium text-zinc-800 dark:text-white">{{ $alliance->abbr }}</div>
                                                         <div class="max-w-40 truncate text-xs text-zinc-500 dark:text-zinc-400" title="{{ $alliance->name }}">
