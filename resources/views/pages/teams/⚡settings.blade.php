@@ -2,6 +2,7 @@
 
 use App\Actions\Teams\UpdateTeamSettings;
 use App\Data\TeamPermissions;
+use App\Models\GameAccount;
 use App\Models\Team;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
@@ -77,6 +78,12 @@ new #[Title('Team Settings')] class extends Component
     }
 
     #[Computed]
+    public function gameAccount(): ?GameAccount
+    {
+        return $this->team->gameAccount()->first();
+    }
+
+    #[Computed]
     public function permissions(): TeamPermissions
     {
         return Auth::user()->toTeamPermissions($this->team);
@@ -142,4 +149,32 @@ new #[Title('Team Settings')] class extends Component
             </div>
         </div>
     @endif
+
+    <div class="mt-10 max-w-lg">
+        <flux:heading>{{ __('Game account') }}</flux:heading>
+        <flux:subheading>{{ __('The Last War account the nightly roster and VS syncs log in as') }}</flux:subheading>
+
+        <div class="mt-4 flex items-center justify-between gap-4 rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900" data-test="game-account-summary">
+            <div>
+                @if ($this->gameAccount)
+                    <flux:text class="font-medium">{{ __('Player :uid', ['uid' => $this->gameAccount->game_uid]) }}</flux:text>
+                    <flux:text class="text-sm">
+                        {{ filled($this->gameAccount->last_error) ? __('The last login failed.') : __('Last login :when', ['when' => $this->gameAccount->last_login_at?->diffForHumans() ?? __('never')]) }}
+                    </flux:text>
+                @else
+                    <flux:text>{{ __('No account connected, so nothing syncs from the game.') }}</flux:text>
+                @endif
+            </div>
+
+            @if ($this->permissions->canUpdateTeam)
+                <flux:button :href="route('team-settings.game-account')" wire:navigate :variant="$this->gameAccount ? 'filled' : 'primary'" data-test="game-account-manage">
+                    {{ $this->gameAccount ? __('Manage') : __('Set up') }}
+                </flux:button>
+            @elseif ($this->gameAccount)
+                <flux:badge :color="filled($this->gameAccount->last_error) ? 'red' : 'green'">
+                    {{ filled($this->gameAccount->last_error) ? __('Needs attention') : __('Connected') }}
+                </flux:badge>
+            @endif
+        </div>
+    </div>
 </section>

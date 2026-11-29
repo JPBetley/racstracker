@@ -175,7 +175,7 @@ test('syncing is refused when the team has no bound game account', function () {
     Livewire::actingAs($user)
         ->test('pages::teams.edit', ['team' => $team])
         ->assertSet('canSyncRoster', false)
-        ->assertSee('No game account is bound to this team')
+        ->assertSee('No game account is connected to this team')
         ->call('syncRoster');
 
     expect(Import::count())->toBe(0);

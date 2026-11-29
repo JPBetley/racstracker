@@ -6,11 +6,12 @@ use App\Console\Commands\Concerns\InteractsWithGameAccount;
 use App\LastWar\Game\DeviceBinding;
 use App\LastWar\Game\Exceptions\GameClientException;
 use App\LastWar\Game\PendingBinding;
+use App\Models\Team;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('lastwar:game-bind {team : The team slug} {--email= : The email the game account is linked to}')]
+#[Signature('lastwar:game-bind {team : The team slug} {--email= : The email the game account is linked to} {--reconnect : Hang up after requesting the code and redeem it from a new session as the same guest, as the web wizard does}')]
 #[Description('Bind this app to a Last War game account as its own device, via an emailed code')]
 class GameBind extends Command
 {
@@ -47,6 +48,10 @@ class GameBind extends Command
             return self::FAILURE;
         }
 
+        if ($this->option('reconnect')) {
+            return $this->bindAcrossSessions($binding, $email, $team);
+        }
+
         try {
             $pending = $binding->begin($email);
         } catch (GameClientException $e) {
@@ -67,6 +72,45 @@ class GameBind extends Command
 
         try {
             $account = $binding->complete($pending, $code, $team);
+        } catch (GameClientException $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $this->info("Bound game account {$account->game_uid} on {$account->zone} to team [{$team->slug}].");
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * Bind the way the web wizard does: one guest session asks for the code, a second redeems it.
+     */
+    private function bindAcrossSessions(DeviceBinding $binding, string $email, Team $team): int
+    {
+        try {
+            $pending = $binding->begin($email);
+            $guest = $pending->guest();
+            $pending->cancel();
+
+            $this->info("A verification code was sent to {$email}. The session is closed; take your time.");
+            $this->line('Guest: uid ['.($guest->gameUid ?: 'not found').'], zone ['.$guest->zone.'], '.(filled($guest->accessToken) ? 'has' : 'no').' access token.');
+
+            if ($guest->gameUid === '') {
+                $this->line('Login reply keys: '.implode(', ', $pending->session->loginReply->keys()));
+                $this->line('Login reply p keys: '.implode(', ', $pending->session->loginReply->getObject('p')?->keys() ?? []));
+                $this->line('Init user keys: '.implode(', ', $pending->session->init?->getObject('user')?->keys() ?? []));
+            }
+
+            $code = $this->ask('Verification code');
+
+            if (blank($code)) {
+                $this->error('No verification code entered.');
+
+                return self::FAILURE;
+            }
+
+            $account = $binding->redeemCode($guest, $email, $code, $team);
         } catch (GameClientException $e) {
             $this->error($e->getMessage());
 

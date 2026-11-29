@@ -46,7 +46,7 @@ class SyncAllianceMembers extends ImportStep
 
         if ($account === null) {
             throw new RuntimeException(
-                "Team [{$team->slug}] has no bound game account; run lastwar:game-bind first.",
+                "Team [{$team->slug}] has no bound game account; set one up under Team Settings → Game Account.",
             );
         }
 

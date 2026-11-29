@@ -107,6 +107,16 @@ class Team extends Model
     }
 
     /**
+     * Get the web wizard runs that bound, or tried to bind, this team's game account.
+     *
+     * @return HasMany<GameAccountBinding, $this>
+     */
+    public function gameAccountBindings(): HasMany
+    {
+        return $this->hasMany(GameAccountBinding::class);
+    }
+
+    /**
      * Get the daily train conductor assignments recorded for this team.
      *
      * @return HasMany<ConductorAssignment, $this>

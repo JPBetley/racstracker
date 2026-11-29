@@ -194,7 +194,7 @@ class GameClient
     private function reissueTokens(GameAccount $account, GateHandshake $gate): ServerList
     {
         if (blank($account->refresh_token)) {
-            throw new GateServerException('The game account has no refresh token. Bind it again with lastwar:game-bind.', '211');
+            throw new GateServerException('The game account has no refresh token. Set it up again under Team Settings → Game Account (or with lastwar:game-bind).', '211');
         }
 
         try {
@@ -205,7 +205,7 @@ class GameClient
                 throw $e;
             }
 
-            throw new GateServerException("The game account's refresh token was rejected. Bind it again with lastwar:game-bind.", $e->gateCode);
+            throw new GateServerException("The game account's refresh token was rejected. Set it up again under Team Settings → Game Account (or with lastwar:game-bind).", $e->gateCode);
         }
 
         if ($servers->accessToken === null) {

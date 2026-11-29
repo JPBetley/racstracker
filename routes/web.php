@@ -22,6 +22,8 @@ Route::prefix('{current_team}')
 
         Route::livewire('settings', 'pages::teams.settings')->name('team-settings.edit');
 
+        Route::livewire('settings/game-account', 'pages::teams.game-account')->name('team-settings.game-account');
+
         Route::view('docs', 'docs')->name('docs');
     });
 

@@ -2,6 +2,7 @@
 
 use App\Console\Commands\PruneImportScreenshots;
 use App\Console\Commands\SyncGameVsScores;
+use App\Models\GameAccountBinding;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -36,4 +37,11 @@ Schedule::command(SyncGameVsScores::class)
     ->dailyAt('01:30')
     ->timezone('UTC')
     ->withoutOverlapping()
+    ->onOneServer();
+
+/**
+ * Drop old game account setup runs; they only matter while the wizard is open.
+ */
+Schedule::command('model:prune', ['--model' => [GameAccountBinding::class]])
+    ->dailyAt('03:45')
     ->onOneServer();

@@ -119,7 +119,7 @@ new class extends Component
         }
 
         if ($this->teamModel->gameAccount()->doesntExist()) {
-            Flux::toast(variant: 'danger', text: __('Bind a game account with lastwar:game-bind before syncing the roster.'));
+            Flux::toast(variant: 'danger', text: __('Set up a game account under Team Settings before syncing the roster.'));
 
             return;
         }
@@ -285,7 +285,12 @@ new class extends Component
                                 @elseif (blank($teamModel->allianceId()))
                                     {{ __('Save an alliance ID before you can sync the roster.') }}
                                 @else
-                                    {{ __('No game account is bound to this team, so the roster cannot be synced. Bind one with lastwar:game-bind.') }}
+                                    {{ __('No game account is connected to this team, so the roster cannot be synced.') }}
+                                    @if ($teamModel->is(auth()->user()->currentTeam))
+                                        <flux:link :href="route('team-settings.game-account')" wire:navigate>{{ __('Set one up') }}</flux:link>
+                                    @else
+                                        {{ __('Switch to this team and set one up under Team Settings.') }}
+                                    @endif
                                 @endif
                             </flux:text>
                         @endunless

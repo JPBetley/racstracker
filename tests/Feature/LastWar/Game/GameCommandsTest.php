@@ -4,7 +4,10 @@ use App\Console\Commands\GameCommand;
 use App\LastWar\Game\DeviceBinding;
 use App\LastWar\Game\Exceptions\LoginRejectedException;
 use App\LastWar\Game\GameClient;
+use App\LastWar\Game\GameConnection;
+use App\LastWar\Game\GameSession;
 use App\LastWar\Game\Gsl\GateHandshake;
+use App\LastWar\Game\GuestDevice;
 use App\LastWar\Game\PendingBinding;
 use App\LastWar\Game\Sfs\SfsArray;
 use App\LastWar\Game\Sfs\SfsObject;
@@ -33,6 +36,34 @@ it('binds a team through the emailed code', function () {
 
     $this->artisan('lastwar:game-bind', ['team' => $team->slug, '--email' => 'me@example.com'])
         ->expectsConfirmation('Continue?', 'yes')
+        ->expectsQuestion('Verification code', '123456')
+        ->expectsOutputToContain('Bound game account 1001 on APS783')
+        ->assertSuccessful();
+});
+
+it('binds across two sessions with --reconnect, as the web wizard does', function () {
+    $team = Team::factory()->create();
+    $init = (new SfsObject)->putObject('user', (new SfsObject)->putUtfString('uid', '2002'));
+    $pending = new PendingBinding(
+        new GameSession(new GameConnection($this->transport), 'APS12', '', new SfsObject, $init),
+        new GateHandshake('https://gate.test', ''),
+        'device_n3d',
+        'me@example.com',
+        'guest-token',
+    );
+
+    $this->mock(DeviceBinding::class, function (MockInterface $binding) use ($pending, $team) {
+        $binding->shouldReceive('begin')->once()->with('me@example.com')->andReturn($pending);
+        $binding->shouldNotReceive('complete');
+        $binding->shouldReceive('redeemCode')->once()
+            ->withArgs(fn (GuestDevice $guest, $email, $code, $forTeam) => $guest->deviceId === 'device_n3d'
+                && $guest->gameUid === '2002' && $code === '123456' && $forTeam->is($team))
+            ->andReturn(GameAccount::factory()->make(['game_uid' => '1001', 'zone' => 'APS783']));
+    });
+
+    $this->artisan('lastwar:game-bind', ['team' => $team->slug, '--email' => 'me@example.com', '--reconnect' => true])
+        ->expectsConfirmation('Continue?', 'yes')
+        ->expectsOutputToContain('Guest: uid [2002], zone [APS12], has access token.')
         ->expectsQuestion('Verification code', '123456')
         ->expectsOutputToContain('Bound game account 1001 on APS783')
         ->assertSuccessful();
