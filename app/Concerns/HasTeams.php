@@ -187,6 +187,21 @@ trait HasTeams
     }
 
     /**
+     * Switch to the fallback team, or clear the current team when none remain.
+     */
+    public function switchToFallbackTeam(?Team $excluding = null): void
+    {
+        if ($fallbackTeam = $this->fallbackTeam($excluding)) {
+            $this->switchTeam($fallbackTeam);
+
+            return;
+        }
+
+        $this->update(['current_team_id' => null]);
+        $this->setRelation('currentTeam', null);
+    }
+
+    /**
      * Determine if the user has the given permission on the team.
      */
     public function hasTeamPermission(Team $team, TeamPermission $permission): bool

@@ -57,6 +57,21 @@ class UserFactory extends Factory
     }
 
     /**
+     * Indicate that the user belongs to no team, like a fresh signup awaiting an invite.
+     */
+    public function withoutTeam(): static
+    {
+        return $this->afterCreating(function (User $user) {
+            $teams = $user->teams()->get();
+
+            $user->teams()->detach();
+            $user->update(['current_team_id' => null]);
+
+            $teams->each->delete();
+        });
+    }
+
+    /**
      * Indicate that the model's email address should be unverified.
      */
     public function unverified(): static

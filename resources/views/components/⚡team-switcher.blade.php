@@ -107,14 +107,6 @@ new class extends Component {
                     </div>
                 </flux:menu.item>
             @endforeach
-
-            <flux:menu.separator />
-
-            <flux:modal.trigger name="create-team-switcher">
-                <flux:menu.item icon="plus" class="cursor-pointer" data-test="team-switcher-new-team">
-                    {{ __('New team') }}
-                </flux:menu.item>
-            </flux:modal.trigger>
         </flux:menu>
     </flux:dropdown>
 </div>

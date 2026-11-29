@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\TeamRole;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
@@ -16,7 +15,7 @@ test('registration screen can be rendered', function () {
     $response->assertOk();
 });
 
-test('new users get a personal team instead of joining racs', function () {
+test('new users join no team and wait for an invite', function () {
     $response = $this->post(route('register.store'), [
         'name' => 'John Doe',
         'email' => 'test@example.com',
@@ -27,14 +26,12 @@ test('new users get a personal team instead of joining racs', function () {
     $user = User::where('email', 'test@example.com')->first();
 
     $response->assertSessionHasNoErrors()
-        ->assertRedirect(route('dashboard', absolute: false));
+        ->assertRedirect(route('waiting-for-invite', absolute: false));
 
     $this->assertAuthenticated();
 
-    expect($user->belongsToTeam($this->racsTeam))->toBeFalse()
-        ->and($user->personalTeam())->not->toBeNull()
-        ->and($user->current_team_id)->toBe($user->personalTeam()->id)
-        ->and($user->teamRole($user->personalTeam()))->toBe(TeamRole::Owner);
+    expect($user->teams()->exists())->toBeFalse()
+        ->and($user->current_team_id)->toBeNull();
 });
 
 test('registering emails a verification link and leaves the account unverified', function () {
@@ -62,6 +59,6 @@ test('a freshly registered user is sent to verify before reaching the app', func
         'password_confirmation' => 'password',
     ]);
 
-    $this->get(route('dashboard', absolute: false))
+    $this->get(route('waiting-for-invite'))
         ->assertRedirect(route('verification.notice'));
 });

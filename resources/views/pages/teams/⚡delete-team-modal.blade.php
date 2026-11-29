@@ -43,22 +43,20 @@ new class extends Component {
 
         $user = Auth::user();
 
-        $fallbackTeam = $user->isCurrentTeam($this->team)
-            ? $user->fallbackTeam($this->team)
-            : null;
+        $wasCurrentTeam = $user->isCurrentTeam($this->team);
 
         DB::transaction(function () use ($user) {
             User::where('current_team_id', $this->team->id)
                 ->where('id', '!=', $user->id)
-                ->each(fn (User $affectedUser) => $affectedUser->switchTeam($affectedUser->fallbackTeam($this->team)));
+                ->each(fn (User $affectedUser) => $affectedUser->switchToFallbackTeam($this->team));
 
             $this->team->invitations()->delete();
             $this->team->memberships()->delete();
             $this->team->delete();
         });
 
-        if ($fallbackTeam) {
-            $user->switchTeam($fallbackTeam);
+        if ($wasCurrentTeam) {
+            $user->switchToFallbackTeam($this->team);
         }
 
         Flux::toast(variant: 'success', text: __('Team deleted.'));

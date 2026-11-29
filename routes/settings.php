@@ -1,10 +1,11 @@
 <?php
 
 use App\Http\Middleware\EnsureTeamMembership;
+use App\Http\Middleware\EnsureUserHasTeam;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
 
-Route::middleware(['auth'])->group(function () {
+Route::middleware(['auth', EnsureUserHasTeam::class])->group(function () {
     Route::redirect('settings', 'settings/profile');
 
     /**
@@ -14,7 +15,7 @@ Route::middleware(['auth'])->group(function () {
     Route::livewire('settings/profile', 'pages::settings.profile')->name('profile.edit');
 });
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'verified', EnsureUserHasTeam::class])->group(function () {
     Route::livewire('settings/appearance', 'pages::settings.appearance')->name('appearance.edit');
 
     Route::livewire('settings/security', 'pages::settings.security')

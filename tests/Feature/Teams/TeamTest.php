@@ -1,8 +1,10 @@
 <?php
 
+use App\Actions\Teams\CreateTeam;
 use App\Enums\TeamRole;
 use App\Models\Team;
 use App\Models\User;
+use Livewire\Exceptions\MethodNotFoundException;
 use Livewire\Livewire;
 
 test('teams index page can be rendered', function () {
@@ -15,21 +17,18 @@ test('teams index page can be rendered', function () {
     $response->assertOk();
 });
 
-test('teams can be created', function () {
+test('teams cannot be created from the teams page', function () {
     $user = User::factory()->create();
 
-    $this->actingAs($user);
+    $this->actingAs($user)
+        ->get(route('teams.index'))
+        ->assertOk()
+        ->assertDontSee('data-test="teams-new-team-button"', escape: false)
+        ->assertDontSee('data-test="team-switcher-new-team"', escape: false);
 
     Livewire::test('pages::teams.index')
-        ->set('name', 'Test Team')
-        ->call('createTeam')
-        ->assertHasNoErrors();
-
-    $this->assertDatabaseHas('teams', [
-        'name' => 'Test Team',
-        'is_personal' => false,
-    ]);
-});
+        ->call('createTeam');
+})->throws(MethodNotFoundException::class);
 
 test('team slug uses next available suffix', function () {
     $user = User::factory()->create();
@@ -38,12 +37,7 @@ test('team slug uses next available suffix', function () {
     Team::factory()->create(['name' => 'Acme One', 'slug' => 'acme-1']);
     Team::factory()->create(['name' => 'Acme Ten', 'slug' => 'acme-10']);
 
-    $this->actingAs($user);
-
-    Livewire::test('pages::teams.index')
-        ->set('name', 'Acme')
-        ->call('createTeam')
-        ->assertHasNoErrors();
+    app(CreateTeam::class)->handle($user, 'Acme');
 
     $this->assertDatabaseHas('teams', [
         'name' => 'Acme',

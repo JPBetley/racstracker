@@ -1,13 +1,15 @@
 <?php
 
 use App\Http\Controllers\DesertStormLineupImageController;
+use App\Http\Controllers\WaitingForInviteController;
 use App\Http\Middleware\EnsureTeamMembership;
+use App\Http\Middleware\EnsureUserHasTeam;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('home');
 
 Route::prefix('{current_team}')
-    ->middleware(['auth', 'verified', EnsureTeamMembership::class])
+    ->middleware(['auth', 'verified', EnsureUserHasTeam::class, EnsureTeamMembership::class])
     ->group(function () {
         Route::view('dashboard', 'dashboard')->name('dashboard');
 
@@ -40,6 +42,8 @@ Route::prefix('{current_team}')
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('invitations/{invitation}/accept', 'pages::teams.accept-invitation')->name('invitations.accept');
+
+    Route::get('waiting-for-invite', WaitingForInviteController::class)->name('waiting-for-invite');
 });
 
 require __DIR__.'/settings.php';
