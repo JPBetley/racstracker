@@ -53,7 +53,7 @@ class GameFixtures
                 'game_uid' => $gameUid,
             ]] : [],
             accessToken: $accessToken,
-            accessTokenTime: $accessToken ? 1_790_000_000 : null,
+            accessTokenTime: $accessToken ? now()->getTimestamp() : null,
             refreshToken: $refreshToken,
         );
     }
