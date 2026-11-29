@@ -1,16 +1,37 @@
+{{--
+    While the season's standings have been read within the last week, spice leads the
+    dashboard; otherwise VS and Desert Storm take the top row.
+--}}
+@php($seasonIsLive = auth()->user()->currentTeam->liveSeasonSnapshot() !== null)
+
 <x-layouts::app :title="__('Dashboard')">
     <div class="flex h-full w-full flex-1 flex-col gap-4 rounded-xl">
-        <div class="grid auto-rows-min gap-4 md:grid-cols-3">
-            <livewire:upcoming-conductors />
+        @if ($seasonIsLive)
+            <div class="grid auto-rows-min gap-4 md:grid-cols-3" data-test="dashboard-season-mode">
+                <livewire:upcoming-conductors />
 
-            <livewire:top-vs-scores />
+                <livewire:spice-at-risk />
 
-            <div class="relative aspect-video overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
-                <x-placeholder-pattern class="absolute inset-0 size-full stroke-gray-900/20 dark:stroke-neutral-100/20" />
+                <livewire:next-desert-storm />
             </div>
-        </div>
-        <div class="relative h-full flex-1 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-700">
-            <x-placeholder-pattern class="absolute inset-0 size-full stroke-gray-900/20 dark:stroke-neutral-100/20" />
-        </div>
+
+            <livewire:spice-standings />
+
+            <div class="grid auto-rows-min gap-4 md:grid-cols-2">
+                <livewire:vs-minimum-week />
+
+                <livewire:top-vs-scores />
+            </div>
+        @else
+            <div class="grid auto-rows-min gap-4 md:grid-cols-2" data-test="dashboard-off-season-mode">
+                <livewire:upcoming-conductors />
+
+                <livewire:next-desert-storm />
+
+                <livewire:vs-minimum-week />
+
+                <livewire:top-vs-scores />
+            </div>
+        @endif
     </div>
 </x-layouts::app>

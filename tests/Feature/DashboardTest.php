@@ -1,11 +1,43 @@
 <?php
 
+use App\Enums\DesertStormSquad;
 use App\Models\ConductorAssignment;
+use App\Models\DesertStormMatch;
+use App\Models\DesertStormRegistrant;
+use App\Models\DesertStormSlot;
 use App\Models\Member;
 use App\Models\Score;
+use App\Models\Season;
+use App\Models\SeasonSnapshot;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Database\Factories\SeasonSnapshotFactory;
 use Livewire\Livewire;
+
+/**
+ * A user whose team is RACS, with a season set up and standings read at the given moment.
+ *
+ * RACS sits 2nd in faction 1 next to RICH, and faction 2 has FAT and SLIM in the same tier.
+ */
+function dashboardSeason(CarbonImmutable $takenAt, array $ours = []): User
+{
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $team->update(['alliance_id' => 'ours']);
+    $season = Season::factory()->for($team)->create();
+
+    SeasonSnapshot::factory()->for($team)->for($season)->create([
+        'taken_at' => $takenAt,
+        'alliances' => [
+            SeasonSnapshotFactory::alliance(['alliance_id' => 'rich', 'abbr' => 'RICH', 'faction' => 1, 'matchup_rank' => 1, 'spice' => 8_000_000]),
+            SeasonSnapshotFactory::alliance(['alliance_id' => 'ours', 'abbr' => 'RACS', 'faction' => 1, 'matchup_rank' => 2, 'spice' => 6_000_000, 'ancillaries' => 4, ...$ours]),
+            SeasonSnapshotFactory::alliance(['alliance_id' => 'fat', 'abbr' => 'FAT', 'faction' => 2, 'matchup_rank' => 1, 'spice' => 5_000_000, 'ancillaries' => 4]),
+            SeasonSnapshotFactory::alliance(['alliance_id' => 'slim', 'abbr' => 'SLIM', 'faction' => 2, 'matchup_rank' => 2, 'spice' => 1_000_000]),
+        ],
+    ]);
+
+    return $user;
+}
 
 test('guests are redirected to the login page', function () {
     $user = User::factory()->create();
@@ -189,4 +221,170 @@ test('the top vs card says so when no scores exist', function () {
         ->test('top-vs-scores')
         ->assertSeeHtml('data-test="dashboard-top-vs-empty"')
         ->assertSee('No scores recorded yet');
+});
+
+test('the dashboard leads with spice while standings were read within the last week', function () {
+    $user = dashboardSeason(CarbonImmutable::now()->subDays(6));
+
+    $this->actingAs($user)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSeeHtml('data-test="dashboard-season-mode"')
+        ->assertSeeHtml('data-test="dashboard-spice-standings"')
+        ->assertSeeHtml('data-test="dashboard-spice-at-risk"')
+        ->assertSeeHtml('data-test="dashboard-desert-storm"')
+        ->assertSeeHtml('data-test="dashboard-vs-minimum"');
+});
+
+test('the dashboard falls back to off-season once standings are over a week old', function () {
+    $user = dashboardSeason(CarbonImmutable::now()->subDays(8));
+
+    $this->actingAs($user)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSeeHtml('data-test="dashboard-off-season-mode"')
+        ->assertDontSeeHtml('data-test="dashboard-spice-standings"')
+        ->assertDontSeeHtml('data-test="dashboard-spice-at-risk"')
+        ->assertSeeHtml('data-test="dashboard-desert-storm"')
+        ->assertSeeHtml('data-test="dashboard-vs-minimum"');
+});
+
+test('the dashboard is off-season when no season is set up', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get(route('dashboard'))
+        ->assertSeeHtml('data-test="dashboard-off-season-mode"');
+});
+
+test('the spice standings card totals each faction and lists our tier', function () {
+    $user = dashboardSeason(CarbonImmutable::now()->subHour());
+
+    $factions = Livewire::actingAs($user)
+        ->test('spice-standings')
+        ->assertSee('Scarlet Legion')
+        ->assertSee('Golden Tribe')
+        ->assertSee('Our faction')
+        ->assertSee('leads by 8M')
+        ->assertSee('behind by 8M')
+        ->assertSeeHtml('data-test="dashboard-spice-row-RACS"')
+        ->assertSeeHtml('data-test="dashboard-spice-row-SLIM"')
+        ->instance()
+        ->factions();
+
+    expect($factions->pluck('total', 'faction')->all())->toBe([1 => 14_000_000, 2 => 6_000_000]);
+});
+
+test('the spice at risk card shows our losses and the richest enemy in our tier', function () {
+    $user = dashboardSeason(CarbonImmutable::now()->subHour());
+
+    Livewire::actingAs($user)
+        ->test('spice-at-risk')
+        ->assertSee('RACS holds 6,000,000')
+        ->assertSeeInOrder(['Full wipe', '1,800,000'])
+        ->assertSeeInOrder(['Main building', '600,000'])
+        ->assertSeeInOrder(['Each ancillary', '300,000'])
+        ->assertSee('Richest target in our tier: FAT, 1,500,000 on a full wipe');
+});
+
+test('the spice at risk card says so when our alliance is missing from the standings', function () {
+    $user = dashboardSeason(CarbonImmutable::now()->subHour(), ['alliance_id' => 'someone-else']);
+
+    Livewire::actingAs($user)
+        ->test('spice-at-risk')
+        ->assertSeeHtml('data-test="dashboard-spice-at-risk-empty"');
+});
+
+test('the vs minimum card counts who reached it and names the furthest short', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-08-16 12:00'));
+
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $team->update(['vs_minimum' => 5_000_000]);
+
+    foreach (['Ashwood' => 9_000_000, 'Bexley' => 5_000_000, 'Corvid' => 4_000_000, 'Drayton' => 1_000_000] as $name => $points) {
+        $member = Member::factory()->for($team)->create(['name' => $name]);
+        Score::factory()->for($member)->forWeek(CarbonImmutable::parse('2026-08-10'))->create(['points' => $points]);
+    }
+
+    Livewire::actingAs($user)
+        ->test('vs-minimum-week')
+        ->assertSee('Aug 10 – Aug 15')
+        ->assertSee('final')
+        ->assertSee('2 / 4')
+        ->assertSee('Missed')
+        ->assertSeeInOrder(['Drayton', 'Corvid'])
+        ->assertDontSee('Ashwood');
+});
+
+test('the vs minimum card reads a week still being played as so far', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-08-12 12:00'));
+
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $team->update(['vs_minimum' => 5_000_000]);
+
+    $member = Member::factory()->for($team)->create(['name' => 'Corvid']);
+    Score::factory()->for($member)->forWeek(CarbonImmutable::parse('2026-08-10'))->create(['points' => 4_000_000]);
+
+    Livewire::actingAs($user)
+        ->test('vs-minimum-week')
+        ->assertSee('in progress')
+        ->assertSee('Below so far');
+});
+
+test('the vs minimum card caps the names it lists', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $team->update(['vs_minimum' => 5_000_000]);
+
+    foreach (range(1, 6) as $i) {
+        $member = Member::factory()->for($team)->create();
+        Score::factory()->for($member)->forWeek(CarbonImmutable::parse('2026-08-10'))->create(['points' => $i]);
+    }
+
+    Livewire::actingAs($user)
+        ->test('vs-minimum-week')
+        ->assertSee('and 2 more');
+});
+
+test('the vs minimum card asks for a minimum when none is set', function () {
+    $user = User::factory()->create();
+
+    Livewire::actingAs($user)
+        ->test('vs-minimum-week')
+        ->assertSeeHtml('data-test="dashboard-vs-minimum-unset"');
+});
+
+test('the desert storm card shows each squad for the upcoming friday', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-08-12 12:00', 'UTC'));
+
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $friday = DesertStormMatch::upcomingMatchDate(now())->toDateString();
+
+    $ready = DesertStormMatch::factory()->for($team)->squad(DesertStormSquad::A)->on($friday)->withRegistrants()->create();
+    $registrants = DesertStormRegistrant::factory()->count(2)->for($ready, 'match')->create();
+    foreach ($registrants->values() as $index => $registrant) {
+        DesertStormSlot::factory()->for($ready, 'match')->create(['position' => $index + 1, 'desert_storm_registrant_id' => $registrant->id]);
+    }
+
+    $open = DesertStormMatch::factory()->for($team)->squad(DesertStormSquad::B)->on($friday)->withRegistrants()->create();
+    DesertStormRegistrant::factory()->count(3)->for($open, 'match')->create();
+
+    Livewire::actingAs($user)
+        ->test('next-desert-storm')
+        ->assertSee(CarbonImmutable::parse($friday)->format('D M j'))
+        ->assertSee('in 2 days')
+        ->assertSeeInOrder(['Team A', '2 registered', '2 / 20 starters placed', 'Lineup set'])
+        ->assertSeeInOrder(['Team B', '3 registered', '0 / 20 starters placed', 'Open slots']);
+});
+
+test('the desert storm card waits for registrations that have not been synced', function () {
+    $user = User::factory()->create();
+
+    Livewire::actingAs($user)
+        ->test('next-desert-storm')
+        ->assertSee('Registrations not synced yet')
+        ->assertDontSeeHtml('data-test="dashboard-desert-storm-ready"');
 });

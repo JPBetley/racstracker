@@ -185,6 +185,22 @@ class Team extends Model
     }
 
     /**
+     * The current season's latest standings, when they were read within the last week.
+     *
+     * Between seasons a refresh finds nothing to read and stores no snapshot, so the
+     * last one ages past a week and the dashboard falls back to its off-season cards.
+     */
+    public function liveSeasonSnapshot(): ?SeasonSnapshot
+    {
+        return $this->currentSeason()
+            ?->snapshots()
+            ->with('season')
+            ->where('taken_at', '>=', now()->subWeek())
+            ->latest('taken_at')
+            ->first();
+    }
+
+    /**
      * Get the Last War alliance ID this team's roster is imported from.
      *
      * Falls back to the application-wide configured alliance so a single-team
