@@ -1,6 +1,9 @@
 <?php
 
+use App\Enums\DesertStormSquad;
 use App\Models\ConductorAssignment;
+use App\Models\DesertStormMatch;
+use App\Models\DesertStormRegistrant;
 use App\Models\Member;
 use App\Models\Score;
 use App\Models\Team;
@@ -216,6 +219,28 @@ test('desert storm participation starts ticked for everyone eligible', function 
         ->test('pages::conductors.plan')
         ->assertSet("desertStorm.{$ashwood->id}", true)
         ->assertSet("desertStorm.{$bexley->id}", true);
+});
+
+test('desert storm participation is ticked from the synced results for the friday before', function () {
+    [$user, $team] = planUserWithTeam(desertStorm: true);
+
+    $ashwood = planMember($team, 'Ashwood', 1_500);
+    $bexley = planMember($team, 'Bexley', 1_200);
+    $corwin = planMember($team, 'Corwin', 1_100);
+
+    $teamA = DesertStormMatch::factory()->for($team)->on('2025-01-10')->withResults()->create();
+    $teamB = DesertStormMatch::factory()->for($team)->on('2025-01-10')->squad(DesertStormSquad::B)->withResults()->create();
+    DesertStormRegistrant::factory()->for($teamA, 'match')->played()->create(['member_id' => $ashwood->id]);
+    DesertStormRegistrant::factory()->for($teamA, 'match')->missed()->create(['member_id' => $bexley->id]);
+    DesertStormRegistrant::factory()->for($teamB, 'match')->sub()->played()->create(['member_id' => $corwin->id]);
+
+    Livewire::actingAs($user)
+        ->test('pages::conductors.plan')
+        ->assertSet("desertStorm.{$ashwood->id}", true)
+        ->assertSet("desertStorm.{$bexley->id}", false)
+        ->assertSet("desertStorm.{$corwin->id}", true)
+        ->call('nextStep')
+        ->assertSee('Ticked from the synced results for Fri Jan 10.');
 });
 
 test('unticking desert storm drops a member from the candidates', function () {

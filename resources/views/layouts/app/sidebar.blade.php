@@ -26,6 +26,10 @@
                         {{ __('Train Conductor') }}
                     </flux:sidebar.item>
 
+                    <flux:sidebar.item icon="flag" :href="route('desert-storm.index')" :current="request()->routeIs('desert-storm.*')" wire:navigate>
+                        {{ __('Desert Storm') }}
+                    </flux:sidebar.item>
+
                     <flux:sidebar.item icon="trophy" :href="route('scores.index')" :current="request()->routeIs('scores.*')" wire:navigate>
                         {{ __('VS Scores') }}
                     </flux:sidebar.item>

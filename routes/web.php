@@ -16,6 +16,8 @@ Route::prefix('{current_team}')
 
         Route::livewire('conductors/plan', 'pages::conductors.plan')->name('conductors.plan');
 
+        Route::livewire('desert-storm', 'pages::desert-storm.index')->name('desert-storm.index');
+
         Route::livewire('scores', 'pages::scores.index')->name('scores.index');
 
         Route::livewire('scores/import', 'pages::scores.import')->name('scores.import');

@@ -2,6 +2,7 @@
 
 use App\Actions\Conductors\SaveWeekPlan;
 use App\Models\ConductorAssignment;
+use App\Models\DesertStormRegistrant;
 use App\Models\Member;
 use App\Models\Team;
 use Carbon\CarbonImmutable;
@@ -23,9 +24,9 @@ new #[Title('Plan Conductor Week')] class extends Component
     /**
      * Desert Storm participation, keyed by member ID.
      *
-     * Deliberately not persisted. Nothing in the schema or the game API records
-     * who took part, so it is asked for once per planning run and only ever
-     * narrows the candidate list for that run.
+     * Pre-filled from the results synced for the Friday before the planned week
+     * when there are any, otherwise everyone starts ticked. Edits are not
+     * persisted: they only ever narrow the candidate list for this run.
      *
      * @var array<int, bool>
      */
@@ -113,6 +114,41 @@ new #[Title('Plan Conductor Week')] class extends Component
             fn (int $offset): CarbonImmutable => $this->planStart->addDays($offset),
             range(1, 6),
         );
+    }
+
+    /**
+     * The Friday whose Desert Storm decides eligibility: the one just before the planned week.
+     */
+    #[Computed]
+    public function desertStormDate(): CarbonImmutable
+    {
+        return $this->planStart->previous(CarbonInterface::FRIDAY);
+    }
+
+    /**
+     * The roster members recorded playing that Friday's Desert Storm in either squad,
+     * or null when no results have been synced for it.
+     *
+     * @return list<int>|null
+     */
+    #[Computed]
+    public function desertStormPlayers(): ?array
+    {
+        $matchIds = $this->team->desertStormMatches()
+            ->whereDate('match_on', $this->desertStormDate->toDateString())
+            ->whereNotNull('participants_synced_at')
+            ->pluck('id');
+
+        if ($matchIds->isEmpty()) {
+            return null;
+        }
+
+        return DesertStormRegistrant::query()
+            ->whereIn('desert_storm_match_id', $matchIds)
+            ->where('played', true)
+            ->whereNotNull('member_id')
+            ->pluck('member_id')
+            ->all();
     }
 
     #[Computed]
@@ -325,12 +361,26 @@ new #[Title('Plan Conductor Week')] class extends Component
     }
 
     /**
-     * Assume everyone eligible took part, leaving the user to deselect the few
-     * who did not rather than tick the whole alliance every week.
+     * Tick whoever the synced results show playing that Friday.
+     *
+     * Without synced results, assume everyone eligible took part, leaving the user
+     * to deselect the few who did not rather than tick the whole alliance every week.
      */
     private function seedDesertStorm(): void
     {
-        $this->setDesertStorm(true);
+        $players = $this->desertStormPlayers;
+
+        if ($players === null) {
+            $this->setDesertStorm(true);
+
+            return;
+        }
+
+        $this->desertStorm = collect($this->eligible)
+            ->mapWithKeys(fn (array $row): array => [$row['member']->id => in_array($row['member']->id, $players, true)])
+            ->all();
+
+        unset($this->candidates);
     }
 
     private function setDesertStorm(bool $participated): void
@@ -390,6 +440,8 @@ new #[Title('Plan Conductor Week')] class extends Component
             $this->eligible,
             $this->candidates,
             $this->existingDays,
+            $this->desertStormDate,
+            $this->desertStormPlayers,
         );
     }
 }; ?>
@@ -502,7 +554,9 @@ new #[Title('Plan Conductor Week')] class extends Component
         <div class="mt-6" data-test="plan-desert-storm-step">
             <div class="flex items-center justify-between">
                 <flux:text class="text-zinc-500 dark:text-zinc-400">
-                    {{ __('Untick anyone who sat Desert Storm out.') }}
+                    {{ $this->desertStormPlayers === null
+                        ? __('Untick anyone who sat Desert Storm out.')
+                        : __('Ticked from the synced results for :date. Adjust anyone the game missed.', ['date' => $this->desertStormDate->format('D M j')]) }}
                 </flux:text>
 
                 <div class="flex items-center gap-2">

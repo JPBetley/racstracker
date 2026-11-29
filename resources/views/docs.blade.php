@@ -1,7 +1,7 @@
 <x-layouts::app :title="__('Guide')">
     <div class="mx-auto max-w-3xl">
         <flux:heading size="xl">{{ __('Guide') }}</flux:heading>
-        <flux:subheading>{{ __('How to submit VS scores and plan your weekly train conductor schedule.') }}</flux:subheading>
+        <flux:subheading>{{ __('How to submit VS scores, plan your weekly train conductor schedule, and plan Desert Storm.') }}</flux:subheading>
 
         {{-- Table of Contents --}}
         <div class="mt-6 rounded-lg border border-zinc-200 bg-zinc-50 p-5 dark:border-zinc-700 dark:bg-zinc-900">
@@ -19,6 +19,14 @@
                     <ol class="mt-1 ml-5 list-inside list-decimal space-y-0.5 text-zinc-500 marker:text-zinc-300 dark:text-zinc-400 dark:marker:text-zinc-600">
                         <li><a href="#plan-week" class="hover:text-zinc-700 dark:hover:text-zinc-200">{{ __('Planning a week') }}</a></li>
                         <li><a href="#manage-assignments" class="hover:text-zinc-700 dark:hover:text-zinc-200">{{ __('Managing assignments') }}</a></li>
+                    </ol>
+                </li>
+                <li>
+                    <a href="#desert-storm" class="text-zinc-700 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white">{{ __('Planning Desert Storm') }}</a>
+                    <ol class="mt-1 ml-5 list-inside list-decimal space-y-0.5 text-zinc-500 marker:text-zinc-300 dark:text-zinc-400 dark:marker:text-zinc-600">
+                        <li><a href="#ds-week" class="hover:text-zinc-700 dark:hover:text-zinc-200">{{ __('The weekly rhythm') }}</a></li>
+                        <li><a href="#ds-suggestion" class="hover:text-zinc-700 dark:hover:text-zinc-200">{{ __('How the suggestion works') }}</a></li>
+                        <li><a href="#ds-badges" class="hover:text-zinc-700 dark:hover:text-zinc-200">{{ __('What the badges mean') }}</a></li>
                     </ol>
                 </li>
             </ol>
@@ -412,6 +420,63 @@
             </ul>
             <flux:text class="mt-3">
                 {{ __('This is useful for last-minute swaps or filling in a day that wasn\'t covered by the weekly plan.') }}
+            </flux:text>
+        </section>
+
+        <hr class="my-12 border-zinc-200 dark:border-zinc-700">
+
+        {{-- ============================== --}}
+        {{-- SECTION 3: DESERT STORM        --}}
+        {{-- ============================== --}}
+        <section id="desert-storm">
+            <flux:badge color="amber" size="sm" class="mb-2">{{ __('Desert Storm') }}</flux:badge>
+            <flux:heading size="lg">{{ __('Planning Desert Storm') }}</flux:heading>
+            <flux:text class="mt-1 max-w-xl">
+                {{ __('The Desert Storm page plans which starter takes each job or building in Team A and Team B. It reads registrations and results straight from the game through the team\'s bound game account, so nobody has to copy names over by hand.') }}
+            </flux:text>
+
+            <h3 id="ds-week" class="mt-8 text-base font-semibold text-zinc-900 dark:text-white">{{ __('The weekly rhythm') }}</h3>
+
+            <div class="mt-4 space-y-0">
+                <x-docs.step :number="1" title="Saturday: results come in" :last="false">
+                    {{ __('At 04:00 server time on Saturday the app reads who took the field in Friday\'s match, for both squads. If the game has not reported a squad yet, it tries again on Sunday. Open the page to see last week\'s lineup with everyone who missed marked, while there is still time to move them to sub before starters lock in.') }}
+                </x-docs.step>
+
+                <x-docs.step :number="2" title="Thursday: registrants come in" :last="false">
+                    {{ __('At 06:00 server time on Thursday the app reads the upcoming match\'s starters and subs, with the hero power the Desert Storm screen shows, and lays out a suggested lineup.') }}
+                </x-docs.step>
+
+                <x-docs.step :number="3" title="Adjust and share" :last="true">
+                    {{ __('Rename any slot by typing in its name box, and swap players with the dropdown, which lists only that squad\'s in-game starters. Changes save as you make them. Use') }} <strong>{{ __('Copy lineup') }}</strong> {{ __('to paste the assignments into alliance chat.') }}
+                </x-docs.step>
+            </div>
+
+            <x-docs.callout variant="amber">
+                {{ __('The Sync results and Sync registrants buttons read from the game on demand, for example after late sign-ups. Each sync logs the game account in, which kicks it off any other device.') }}
+            </x-docs.callout>
+
+            <h3 id="ds-suggestion" class="mt-10 text-base font-semibold text-zinc-900 dark:text-white">{{ __('How the suggestion works') }}</h3>
+            <ul class="mt-3 ml-4 list-disc space-y-2 text-sm text-zinc-600 dark:text-zinc-400">
+                <li>{{ __('Anyone who started last week and starts again keeps their slot.') }}</li>
+                <li>{{ __('The slots of last week\'s starters who are not starting are ranked by that player\'s hero power, strongest first. Their power this week counts if they registered again.') }}</li>
+                <li>{{ __('This week\'s new starters are ranked the same way, and the strongest newcomer takes the strongest leaver\'s slot, the next takes the next, and so on.') }}</li>
+                <li>{{ __('With no earlier lineup, starters fill the slots strongest first. Slot names carry over from week to week.') }}</li>
+            </ul>
+            <flux:text class="mt-3">
+                {{ __('Reset to suggestion throws away your player changes and lays the suggestion out again, keeping the slot names. Starters left without a slot are listed under the lineup.') }}
+            </flux:text>
+
+            <h3 id="ds-badges" class="mt-10 text-base font-semibold text-zinc-900 dark:text-white">{{ __('What the badges mean') }}</h3>
+            <ul class="mt-3 ml-4 list-disc space-y-2 text-sm text-zinc-600 dark:text-zinc-400">
+                <li><flux:badge size="sm" color="red">{{ __('Missed') }}</flux:badge> — {{ __('registered as a starter or sub but never took the field.') }}</li>
+                <li><flux:badge size="sm" color="amber">{{ __('0 pts') }}</flux:badge> — {{ __('took the field but scored nothing.') }}</li>
+                <li><flux:badge size="sm" color="green">{{ __('Subbed in') }}</flux:badge> — {{ __('a sub who played.') }}</li>
+                <li><flux:badge size="sm" color="red">{{ __('Missed last week') }}</flux:badge> / <flux:badge size="sm" color="red">{{ __('Missed 2 of last 4') }}</flux:badge> — {{ __('this week\'s registrant has a history of missing.') }}</li>
+                <li><flux:badge size="sm" color="green">{{ __('Sub → Starter') }}</flux:badge> / <flux:badge size="sm" color="amber">{{ __('Starter → Sub') }}</flux:badge> — {{ __('their placement changed since last week.') }}</li>
+                <li><flux:badge size="sm" color="blue">{{ __('New') }}</flux:badge> — {{ __('not registered in either squad last week.') }} <flux:badge size="sm" color="zinc">{{ __('From Team B') }}</flux:badge> — {{ __('played in the other squad last week.') }}</li>
+            </ul>
+            <flux:text class="mt-3">
+                {{ __('Last week\'s players who did not register this week are listed at the bottom of the page.') }}
             </flux:text>
         </section>
     </div>

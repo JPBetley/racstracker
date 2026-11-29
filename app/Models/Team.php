@@ -127,6 +127,16 @@ class Team extends Model
     }
 
     /**
+     * Get the Desert Storm matches recorded for this team, one per squad per Friday.
+     *
+     * @return HasMany<DesertStormMatch, $this>
+     */
+    public function desertStormMatches(): HasMany
+    {
+        return $this->hasMany(DesertStormMatch::class);
+    }
+
+    /**
      * Get all invitations for this team.
      *
      * @return HasMany<TeamInvitation, $this>

@@ -2,19 +2,16 @@
 
 namespace App\Jobs\Imports;
 
-use App\Actions\Members\SyncAllianceRoster;
 use App\Imports\Ocr\RosterNameMatcher;
 use App\Jobs\Imports\Concerns\RetriesGameFailures;
+use App\Jobs\Imports\Concerns\SyncsRosterFromGame;
 use App\LastWar\Game\AllianceReader;
 use App\LastWar\Game\Exceptions\GameClientException;
-use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Validation\ValidationException;
-use InvalidArgumentException;
 use RuntimeException;
 
 class FetchGameVsScores extends ImportStep
 {
-    use RetriesGameFailures;
+    use RetriesGameFailures, SyncsRosterFromGame;
 
     /**
      * Every attempt is a fresh login that kicks whoever is playing the account, so
@@ -82,11 +79,7 @@ class FetchGameVsScores extends ImportStep
             throw $e;
         }
 
-        try {
-            $this->record(['roster' => app(SyncAllianceRoster::class)->handle($team, $members)]);
-        } catch (InvalidArgumentException|ValidationException|UniqueConstraintViolationException $e) {
-            $this->record(['roster_error' => $e->getMessage()]);
-        }
+        $this->syncRoster($team, $members);
 
         $roster = $team->roster()->with('aliases')->get();
         $byUid = $roster->whereNotNull('uid')->keyBy('uid');

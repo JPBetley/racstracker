@@ -47,6 +47,14 @@ test('the season snapshot type reads the season from the game in one step', func
         ->and(ImportType::SeasonSnapshot->label())->toBe('Season Spice');
 });
 
+test('the desert storm types each read from the game in one step', function (ImportType $type, string $label) {
+    expect($type->workflow()->steps(new Import))->toHaveCount(1)
+        ->and($type->label())->toBe($label);
+})->with([
+    'registrants' => [ImportType::DesertStormRegistrants, 'Desert Storm Registrants'],
+    'results' => [ImportType::DesertStormResults, 'Desert Storm Results'],
+]);
+
 test('the vs scores type is labelled for display', function () {
     expect(ImportType::VsScores->label())->toBe('VS Scores');
 });

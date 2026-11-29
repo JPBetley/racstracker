@@ -25,7 +25,7 @@ class AllianceReader
      * The game server's clock runs this many hours behind UTC, so a VS day and week
      * roll over at 02:00 UTC rather than midnight.
      */
-    private const int SERVER_UTC_OFFSET_HOURS = -2;
+    public const int SERVER_UTC_OFFSET_HOURS = -2;
 
     public function __construct(private readonly GameClient $client) {}
 

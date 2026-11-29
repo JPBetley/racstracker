@@ -4,6 +4,8 @@ namespace App\Enums;
 
 use App\Imports\Contracts\ImportWorkflow;
 use App\Imports\Workflows\AllianceRosterImportWorkflow;
+use App\Imports\Workflows\DesertStormRegistrantsImportWorkflow;
+use App\Imports\Workflows\DesertStormResultsImportWorkflow;
 use App\Imports\Workflows\GameVsScoreImportWorkflow;
 use App\Imports\Workflows\RosterImportWorkflow;
 use App\Imports\Workflows\SeasonSnapshotImportWorkflow;
@@ -16,6 +18,8 @@ enum ImportType: string
     case VsScores = 'vs_scores';
     case GameVsScores = 'game_vs_scores';
     case SeasonSnapshot = 'season_snapshot';
+    case DesertStormRegistrants = 'desert_storm_registrants';
+    case DesertStormResults = 'desert_storm_results';
 
     /**
      * Get the display label for the import type.
@@ -28,6 +32,8 @@ enum ImportType: string
             self::VsScores => 'VS Scores',
             self::GameVsScores => 'Game VS Scores',
             self::SeasonSnapshot => 'Season Spice',
+            self::DesertStormRegistrants => 'Desert Storm Registrants',
+            self::DesertStormResults => 'Desert Storm Results',
         };
     }
 
@@ -42,6 +48,8 @@ enum ImportType: string
             self::VsScores => new VsScoreImportWorkflow,
             self::GameVsScores => new GameVsScoreImportWorkflow,
             self::SeasonSnapshot => new SeasonSnapshotImportWorkflow,
+            self::DesertStormRegistrants => new DesertStormRegistrantsImportWorkflow,
+            self::DesertStormResults => new DesertStormResultsImportWorkflow,
         };
     }
 }

@@ -1,6 +1,8 @@
 <?php
 
 use App\Console\Commands\PruneImportScreenshots;
+use App\Console\Commands\SyncDesertStormRegistrants;
+use App\Console\Commands\SyncDesertStormResults;
 use App\Console\Commands\SyncGameVsScores;
 use App\Models\GameAccountBinding;
 use Illuminate\Foundation\Inspiring;
@@ -44,4 +46,28 @@ Schedule::command(SyncGameVsScores::class)
  */
 Schedule::command('model:prune', ['--model' => [GameAccountBinding::class]])
     ->dailyAt('03:45')
+    ->onOneServer();
+
+/**
+ * Read who played in Friday's Desert Storm, early Saturday by server time (04:00,
+ * UTC-2 year round), with Sunday as a retry for any squad the game had not yet
+ * reported. The retry skips teams whose squads both have results, so it only logs
+ * in when it has something to fetch.
+ */
+Schedule::command(SyncDesertStormResults::class)
+    ->weekends()
+    ->at('06:00')
+    ->timezone('UTC')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+/**
+ * Read the upcoming Friday's Desert Storm registrants on Thursday at 06:00 server
+ * time, once starters and subs are locked in, so the lineup can be planned.
+ */
+Schedule::command(SyncDesertStormRegistrants::class)
+    ->thursdays()
+    ->at('08:00')
+    ->timezone('UTC')
+    ->withoutOverlapping()
     ->onOneServer();
