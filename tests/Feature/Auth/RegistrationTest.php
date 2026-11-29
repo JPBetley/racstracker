@@ -16,7 +16,7 @@ test('registration screen can be rendered', function () {
     $response->assertOk();
 });
 
-test('new users can register', function () {
+test('new users get a personal team instead of joining racs', function () {
     $response = $this->post(route('register.store'), [
         'name' => 'John Doe',
         'email' => 'test@example.com',
@@ -31,10 +31,10 @@ test('new users can register', function () {
 
     $this->assertAuthenticated();
 
-    expect($user->belongsToTeam($this->racsTeam))->toBeTrue()
-        ->and($user->teamRole($this->racsTeam))->toBe(TeamRole::Member)
-        ->and($user->current_team_id)->toBe($this->racsTeam->id)
-        ->and($user->personalTeam())->toBeNull();
+    expect($user->belongsToTeam($this->racsTeam))->toBeFalse()
+        ->and($user->personalTeam())->not->toBeNull()
+        ->and($user->current_team_id)->toBe($user->personalTeam()->id)
+        ->and($user->teamRole($user->personalTeam()))->toBe(TeamRole::Owner);
 });
 
 test('registering emails a verification link and leaves the account unverified', function () {
