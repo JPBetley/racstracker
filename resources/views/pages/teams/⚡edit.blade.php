@@ -136,13 +136,16 @@ new class extends Component
         Gate::authorize('updateMember', $this->teamModel);
 
         $validated = Validator::make(['role' => $role], [
-            'role' => ['required', 'string', Rule::enum(TeamRole::class)],
+            'role' => ['required', 'string', Rule::enum(TeamRole::class)->except(TeamRole::Owner)],
         ])->validate();
 
-        $this->teamModel->memberships()
+        $membership = $this->teamModel->memberships()
             ->where('user_id', $userId)
-            ->firstOrFail()
-            ->update(['role' => TeamRole::from($validated['role'])]);
+            ->firstOrFail();
+
+        abort_if($membership->role === TeamRole::Owner, 403);
+
+        $membership->update(['role' => TeamRole::from($validated['role'])]);
 
         $this->populateTeamData();
 
@@ -354,6 +357,16 @@ new class extends Component
                                                     {{ $role['label'] }}
                                                 </flux:menu.item>
                                             @endforeach
+
+                                            @can('transferOwnership', $teamModel)
+                                                <flux:menu.separator />
+
+                                                <flux:modal.trigger name="transfer-ownership-{{ $member['id'] }}">
+                                                    <flux:menu.item icon="key" class="cursor-pointer" data-test="member-transfer-ownership">
+                                                        {{ __('Make owner') }}
+                                                    </flux:menu.item>
+                                                </flux:modal.trigger>
+                                            @endcan
                                         </flux:menu>
                                     </flux:dropdown>
                                 @else
@@ -374,6 +387,18 @@ new class extends Component
                                 @endif
                             </div>
                         </div>
+
+                        @if ($member['role'] !== 'owner')
+                            @can('transferOwnership', $teamModel)
+                                <livewire:pages::teams.transfer-ownership-modal
+                                    :team="$teamModel"
+                                    :member-id="$member['id']"
+                                    :member-name="$member['name']"
+                                    :modal-name="'transfer-ownership-'.$member['id']"
+                                    :key="'transfer-ownership-modal-'.$member['id'].'-'.$teamModel->id"
+                                />
+                            @endcan
+                        @endif
 
                         @if ($member['role'] !== 'owner' && $this->permissions->canRemoveMember)
                             <livewire:pages::teams.remove-member-modal

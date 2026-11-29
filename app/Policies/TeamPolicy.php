@@ -92,6 +92,14 @@ class TeamPolicy
     }
 
     /**
+     * Determine whether the user can hand the team to another member.
+     */
+    public function transferOwnership(User $user, Team $team): bool
+    {
+        return ! $team->is_personal && $user->teamRole($team) === TeamRole::Owner;
+    }
+
+    /**
      * Determine whether the user can delete the model.
      */
     public function delete(User $user, Team $team): bool
