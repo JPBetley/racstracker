@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DesertStormLineupImageController;
 use App\Http\Middleware\EnsureTeamMembership;
 use Illuminate\Support\Facades\Route;
 
@@ -17,6 +18,10 @@ Route::prefix('{current_team}')
         Route::livewire('conductors/plan', 'pages::conductors.plan')->name('conductors.plan');
 
         Route::livewire('desert-storm', 'pages::desert-storm.index')->name('desert-storm.index');
+
+        Route::get('desert-storm/{desertStormMatch}/lineup-image', DesertStormLineupImageController::class)
+            ->scopeBindings()
+            ->name('desert-storm.lineup-image');
 
         Route::livewire('scores', 'pages::scores.index')->name('scores.index');
 

@@ -151,6 +151,25 @@ class DesertStormMatch extends Model
     }
 
     /**
+     * The placed starters grouped by slot name, in slot order.
+     *
+     * Slots that share a name (two "Hospital Top" slots, say) form one group, and open
+     * slots are left out, so the lineup image only shows who is actually going where.
+     *
+     * @return array<string, list<string>>
+     */
+    public function lineupGroups(): array
+    {
+        $this->loadMissing('slots.registrant');
+
+        return $this->slots
+            ->filter(fn (DesertStormSlot $slot): bool => $slot->registrant !== null)
+            ->groupBy('name')
+            ->map(fn ($slots): array => $slots->map(fn (DesertStormSlot $slot): string => $slot->registrant->name)->values()->all())
+            ->all();
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

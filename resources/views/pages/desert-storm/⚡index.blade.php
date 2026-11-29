@@ -790,6 +790,31 @@ new #[Title('Desert Storm')] class extends Component
                     </div>
                 </div>
 
+                @if (collect($players)->filter()->isNotEmpty())
+                    @php
+                        $imageUrl = route('desert-storm.lineup-image', ['desertStormMatch' => $this->match, 'v' => md5($this->lineupText)]);
+                        $downloadUrl = route('desert-storm.lineup-image', ['desertStormMatch' => $this->match, 'download' => 1]);
+                    @endphp
+
+                    <div class="mt-3 flex items-start gap-4 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700" data-test="ds-image">
+                        <a href="{{ $imageUrl }}" target="_blank" class="shrink-0">
+                            <img src="{{ $imageUrl }}" alt="{{ __(':squad lineup image', ['squad' => $this->squadEnum->label()]) }}" class="h-40 w-auto rounded-md" loading="lazy">
+                        </a>
+
+                        <div class="flex flex-col gap-2">
+                            <flux:text class="text-zinc-500 dark:text-zinc-400">
+                                {{ __('A poster of this lineup to share in chat. It updates as you change the lineup.') }}
+                            </flux:text>
+
+                            <div>
+                                <flux:button size="sm" icon="arrow-down-tray" :href="$downloadUrl" data-test="ds-download-image">
+                                    {{ __('Download image') }}
+                                </flux:button>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
                 @php
                     $starters = $this->starters->keyBy('id');
                     $placed = collect($players)->filter()->map(fn ($id) => (int) $id);
