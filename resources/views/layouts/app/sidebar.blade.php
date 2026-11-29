@@ -30,6 +30,10 @@
                         {{ __('VS Scores') }}
                     </flux:sidebar.item>
 
+                    <flux:sidebar.item icon="fire" :href="route('season.index')" :current="request()->routeIs('season.*')" wire:navigate>
+                        {{ __('Spice') }}
+                    </flux:sidebar.item>
+
                     <flux:sidebar.item icon="cog-6-tooth" :href="route('team-settings.edit')" :current="request()->routeIs('team-settings.*')" wire:navigate>
                         {{ __('Team Settings') }}
                     </flux:sidebar.item>

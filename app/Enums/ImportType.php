@@ -6,6 +6,7 @@ use App\Imports\Contracts\ImportWorkflow;
 use App\Imports\Workflows\AllianceRosterImportWorkflow;
 use App\Imports\Workflows\GameVsScoreImportWorkflow;
 use App\Imports\Workflows\RosterImportWorkflow;
+use App\Imports\Workflows\SeasonSnapshotImportWorkflow;
 use App\Imports\Workflows\VsScoreImportWorkflow;
 
 enum ImportType: string
@@ -14,6 +15,7 @@ enum ImportType: string
     case AllianceRoster = 'alliance_roster';
     case VsScores = 'vs_scores';
     case GameVsScores = 'game_vs_scores';
+    case SeasonSnapshot = 'season_snapshot';
 
     /**
      * Get the display label for the import type.
@@ -25,6 +27,7 @@ enum ImportType: string
             self::AllianceRoster => 'Alliance Roster',
             self::VsScores => 'VS Scores',
             self::GameVsScores => 'Game VS Scores',
+            self::SeasonSnapshot => 'Season Spice',
         };
     }
 
@@ -38,6 +41,7 @@ enum ImportType: string
             self::AllianceRoster => new AllianceRosterImportWorkflow,
             self::VsScores => new VsScoreImportWorkflow,
             self::GameVsScores => new GameVsScoreImportWorkflow,
+            self::SeasonSnapshot => new SeasonSnapshotImportWorkflow,
         };
     }
 }

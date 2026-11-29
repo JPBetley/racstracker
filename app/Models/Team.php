@@ -147,6 +147,34 @@ class Team extends Model
     }
 
     /**
+     * Get the spice war seasons this team has set up.
+     *
+     * @return HasMany<Season, $this>
+     */
+    public function seasons(): HasMany
+    {
+        return $this->hasMany(Season::class);
+    }
+
+    /**
+     * The season set up most recently, which refreshes read into.
+     */
+    public function currentSeason(): ?Season
+    {
+        return $this->seasons()->latest('id')->first();
+    }
+
+    /**
+     * Get the season spice standings read from the game for this team.
+     *
+     * @return HasMany<SeasonSnapshot, $this>
+     */
+    public function seasonSnapshots(): HasMany
+    {
+        return $this->hasMany(SeasonSnapshot::class);
+    }
+
+    /**
      * Get the Last War alliance ID this team's roster is imported from.
      *
      * Falls back to the application-wide configured alliance so a single-team

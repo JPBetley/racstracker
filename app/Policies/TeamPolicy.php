@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\TeamPermission;
+use App\Enums\TeamRole;
 use App\Models\Team;
 use App\Models\User;
 
@@ -78,6 +79,16 @@ class TeamPolicy
     public function cancelInvitation(User $user, Team $team): bool
     {
         return $user->hasTeamPermission($team, TeamPermission::CancelInvitation);
+    }
+
+    /**
+     * Determine whether the user can set up the spice war season and refresh its
+     * standings from the game, which logs in as the team's bound account and signs out
+     * anyone playing on it.
+     */
+    public function manageSeason(User $user, Team $team): bool
+    {
+        return $user->teamRole($team)?->isAtLeast(TeamRole::Admin) ?? false;
     }
 
     /**

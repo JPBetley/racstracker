@@ -26,12 +26,13 @@ function decryptGateRequest(Request $request): array
 it('takes the rsa key from the first gate host that answers', function () {
     Http::fake([
         'lastwar-serverlist-cf.lastwarapp.net/*' => Http::response('down', 502),
-        'lastwar-serverlist-us-aws-ali.lastwargame.com/*' => Http::response(['resMsg' => GameFixtures::resMsg(), 'updateType' => '0']),
+        'lastwar-serverlist-us-aws-ali.lastwargame.com/*' => Http::response(['resMsg' => GameFixtures::resMsg(), 'updateType' => '0', 'seasonId' => 3]),
     ]);
 
     $gate = app(GslClient::class)->checkVersion('APS783');
 
     expect($gate->host)->toBe('https://lastwar-serverlist-us-aws-ali.lastwargame.com')
+        ->and($gate->seasonId)->toBe(3)
         ->and(openssl_pkey_get_public($gate->publicKeyPem))->not->toBeFalse()
         ->and($gate->forcesUpdate())->toBeFalse();
 

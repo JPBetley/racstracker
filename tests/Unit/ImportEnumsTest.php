@@ -4,6 +4,7 @@ use App\Enums\ImportStatus;
 use App\Enums\ImportType;
 use App\Imports\Workflows\GameVsScoreImportWorkflow;
 use App\Imports\Workflows\RosterImportWorkflow;
+use App\Imports\Workflows\SeasonSnapshotImportWorkflow;
 use App\Imports\Workflows\VsScoreImportWorkflow;
 use App\Jobs\Imports\ImportStep;
 use App\Models\Import;
@@ -36,6 +37,14 @@ test('the game vs scores type fetches from the game then records the scores', fu
     expect($workflow)->toBeInstanceOf(GameVsScoreImportWorkflow::class)
         ->and($workflow->steps(new Import))->toHaveCount(2)
         ->and(ImportType::GameVsScores->label())->toBe('Game VS Scores');
+});
+
+test('the season snapshot type reads the season from the game in one step', function () {
+    $workflow = ImportType::SeasonSnapshot->workflow();
+
+    expect($workflow)->toBeInstanceOf(SeasonSnapshotImportWorkflow::class)
+        ->and($workflow->steps(new Import))->toHaveCount(1)
+        ->and(ImportType::SeasonSnapshot->label())->toBe('Season Spice');
 });
 
 test('the vs scores type is labelled for display', function () {

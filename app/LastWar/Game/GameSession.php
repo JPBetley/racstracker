@@ -16,7 +16,16 @@ final readonly class GameSession
         public string $gameUid,
         public SfsObject $loginReply,
         public ?SfsObject $init,
+        public ?int $seasonId = null,
     ) {}
+
+    /**
+     * This session with the season the gate server reported at check-version.
+     */
+    public function withSeasonId(?int $seasonId): self
+    {
+        return clone ($this, ['seasonId' => $seasonId]);
+    }
 
     /**
      * The player's alliance id as the `init` push reports it.

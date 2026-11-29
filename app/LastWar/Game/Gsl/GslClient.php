@@ -73,6 +73,7 @@ class GslClient
                 host: $host,
                 publicKeyPem: GslCrypto::pemFromDer((string) $response->json('resMsg')),
                 updateType: (string) $response->json('updateType', ''),
+                seasonId: is_numeric($response->json('seasonId')) ? (int) $response->json('seasonId') : null,
             );
         }
 

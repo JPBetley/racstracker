@@ -66,7 +66,7 @@ class GameClient
             'last_error' => null,
         ]);
 
-        return $session;
+        return $session->withSeasonId($gate->seasonId);
     }
 
     /**
