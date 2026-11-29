@@ -122,6 +122,18 @@ test('it flags misses, role changes, newcomers and no-shows', function () {
         ->assertSee('Player 4 · Sub · missed');
 });
 
+test('starter slots show names without position numbers', function () {
+    dsPageWeek($this->team);
+
+    $html = Livewire::actingAs($this->user)->test('pages::desert-storm.index')->html();
+
+    expect($html)
+        ->toContain('data-test="ds-previous-slot"')
+        ->toContain('data-test="ds-slot"')
+        ->not->toMatch('/data-test="ds-previous-slot">\s*<span[^>]*>\s*\d+\s*<\/span>/')
+        ->not->toMatch('/data-test="ds-slot">\s*<div[^>]*>\s*<span[^>]*>\s*\d+\s*<\/span>/');
+});
+
 test('a starter who moved squads is not new', function () {
     $last = DesertStormMatch::factory()->for($this->team)->on('2026-11-27')->squad(DesertStormSquad::B)->withResults()->create();
     dsPagePlayers($last, ['7' => [10, 'starter', true]]);

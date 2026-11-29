@@ -713,7 +713,6 @@ new #[Title('Desert Storm')] class extends Component
                 <div class="mt-3 divide-y divide-zinc-100 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-700">
                     @foreach ($this->previous->slots as $slot)
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm" wire:key="prev-slot-{{ $slot->id }}" data-test="ds-previous-slot">
-                            <span class="w-6 shrink-0 text-right text-zinc-400 tabular-nums">{{ $slot->position }}</span>
                             <span class="min-w-0 flex-1 truncate text-zinc-500 dark:text-zinc-400">{{ $slot->name }}</span>
                             <span class="font-medium">{{ $slot->registrant?->name ?? '—' }}</span>
 
@@ -805,8 +804,6 @@ new #[Title('Desert Storm')] class extends Component
 
                         <div class="flex flex-col gap-2 px-4 py-3" wire:key="slot-{{ $position }}" data-test="ds-slot">
                             <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                                <span class="hidden w-6 shrink-0 text-right text-sm text-zinc-400 tabular-nums sm:block">{{ $position }}</span>
-
                                 <div class="sm:w-2/5">
                                     <flux:input size="sm" wire:model.blur="names.{{ $position }}" :aria-label="__('Slot :position name', ['position' => $position])" data-test="ds-slot-name-{{ $position }}" />
                                 </div>
@@ -836,13 +833,13 @@ new #[Title('Desert Storm')] class extends Component
                             </div>
 
                             @if ($chosen)
-                                <div class="flex flex-wrap gap-1 sm:pl-9">
+                                <div class="flex flex-wrap gap-1">
                                     @foreach ($this->planBadges($chosen) as $badge)
                                         <flux:badge size="sm" :color="$badge['color']">{{ $badge['label'] }}</flux:badge>
                                     @endforeach
                                 </div>
                             @elseif ($slotRegistrant)
-                                <div class="sm:pl-9">
+                                <div>
                                     <flux:badge size="sm" color="amber" icon="exclamation-triangle" data-test="ds-slot-not-starter">
                                         {{ __(':name is no longer a starter', ['name' => $slotRegistrant->name]) }}
                                     </flux:badge>
