@@ -72,14 +72,31 @@ test('the planned week runs from the coming sunday through saturday', function (
         ->toBe(['2025-01-13', '2025-01-14', '2025-01-15', '2025-01-16', '2025-01-17', '2025-01-18']);
 });
 
-test('opening the wizard mid week plans the sunday still to come', function () {
-    $this->travelTo(CarbonImmutable::parse('2025-01-14 10:00:00')); // Tuesday
+test('opening the wizard mid week stays on the week that opened last sunday', function (string $now) {
+    $this->travelTo(CarbonImmutable::parse($now));
 
     [$user] = planUserWithTeam();
 
     $component = Livewire::actingAs($user)->test('pages::conductors.plan')->instance();
 
-    expect($component->planStart()->toDateString())->toBe('2025-01-19');
+    expect($component->planStart()->toDateString())->toBe('2025-01-12')
+        ->and($component->scoreWeekStart()->toDateString())->toBe('2025-01-06')
+        ->and($component->desertStormDate()->toDateString())->toBe('2025-01-10');
+})->with([
+    'monday' => '2025-01-13 10:00:00',
+    'tuesday' => '2025-01-14 10:00:00',
+    'saturday' => '2025-01-18 23:00:00',
+]);
+
+test('the planner rolls to the new week on sunday', function () {
+    $this->travelTo(CarbonImmutable::parse('2025-01-19 00:30:00'));
+
+    [$user] = planUserWithTeam();
+
+    $component = Livewire::actingAs($user)->test('pages::conductors.plan')->instance();
+
+    expect($component->planStart()->toDateString())->toBe('2025-01-19')
+        ->and($component->scoreWeekStart()->toDateString())->toBe('2025-01-13');
 });
 
 test('members below the train vs requirement are not candidates', function () {

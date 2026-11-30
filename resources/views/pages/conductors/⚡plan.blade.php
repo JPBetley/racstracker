@@ -78,15 +78,16 @@ new #[Title('Plan Conductor Week')] class extends Component
     /**
      * The Sunday the planned week opens on.
      *
-     * Planning happens on a Sunday, so that is the day itself; opening the wizard
-     * mid-week plans the Sunday still to come rather than one already gone.
+     * Planning happens on a Sunday, so that is the day itself. Mid-week the wizard
+     * stays on the week that opened last Sunday: the scores deciding the coming
+     * week are still being earned and would all read as zero until Saturday.
      */
     #[Computed]
     public function planStart(): CarbonImmutable
     {
         return $this->today->isSunday()
             ? $this->today
-            : $this->today->next(CarbonInterface::SUNDAY);
+            : $this->today->previous(CarbonInterface::SUNDAY);
     }
 
     /**
