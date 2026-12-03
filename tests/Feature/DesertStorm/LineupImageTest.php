@@ -57,6 +57,14 @@ test('the lineup groups placed starters by slot name and leaves open slots out',
     ]);
 });
 
+test('the lineup lists subs strongest first', function () {
+    $match = lineupMatch($this->team, DesertStormSquad::A, [['Attack', 'Prodin']]);
+    DesertStormRegistrant::factory()->for($match, 'match')->sub()->create(['name' => 'Weaker', 'hero_power' => 10_000_000]);
+    DesertStormRegistrant::factory()->for($match, 'match')->sub()->create(['name' => 'Stronger', 'hero_power' => 90_000_000]);
+
+    expect($match->lineupSubs())->toBe(['Stronger', 'Weaker']);
+});
+
 test('each squad has its own poster', function (DesertStormSquad $squad) {
     expect($squad->posterPath())->toBeFile()
         ->and(getimagesize($squad->posterPath())['mime'])->toBe('image/png');
@@ -68,6 +76,28 @@ test('the lineup is drawn onto a poster the size of the art', function (DesertSt
     $png = app(DrawLineupOnPoster::class)->handle($match);
 
     expect(array_slice(getimagesizefromstring($png), 0, 2))->toBe(array_slice(getimagesize($squad->posterPath()), 0, 2));
+})->with(DesertStormSquad::cases());
+
+test('subs make the poster taller without moving the lineup above them', function (DesertStormSquad $squad) {
+    $match = lineupMatch($this->team, $squad, [['Attack', 'Prodin'], ['Info Center', 'SơnSáu']]);
+    $without = imagecreatefromstring(app(DrawLineupOnPoster::class)->handle($match));
+
+    DesertStormRegistrant::factory()->for($match, 'match')->sub()->count(12)->create();
+    $with = imagecreatefromstring(app(DrawLineupOnPoster::class)->handle($match->fresh()));
+
+    [$width, $height] = getimagesize($squad->posterPath());
+
+    expect(imagesx($with))->toBe($width)
+        ->and(imagesy($without))->toBe($height)
+        ->and(imagesy($with))->toBeGreaterThan($height);
+
+    $unchangedRows = (int) ($height / 2);
+
+    for ($y = 0; $y < $unchangedRows; $y += 7) {
+        for ($x = 0; $x < $width; $x += 11) {
+            expect(imagecolorat($with, $x, $y))->toBe(imagecolorat($without, $x, $y));
+        }
+    }
 })->with(DesertStormSquad::cases());
 
 test('the image is served inline and as a download', function () {

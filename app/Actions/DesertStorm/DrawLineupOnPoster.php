@@ -12,8 +12,10 @@ use RuntimeException;
  * Draws a match's lineup under its squad's poster art, as a PNG ready to share.
  *
  * The art keeps a band across the top and fades into a dark panel that holds the
- * lineup, whose text grows or shrinks to fill it. All sizes scale off the poster's
- * width, so swapping in art of another resolution needs no changes here.
+ * lineup, whose text grows or shrinks to fill it. Subs are listed below the lineup
+ * at the same text size, with the canvas made taller by just as much as they need,
+ * so the art and lineup sit exactly where they would without them. All sizes scale
+ * off the poster's width, so swapping in art of another resolution needs no changes here.
  */
 class DrawLineupOnPoster
 {
@@ -40,6 +42,7 @@ class DrawLineupOnPoster
         $squad = $match->squad;
         $matchOn = $match->match_on;
         $groups = $match->lineupGroups();
+        $subs = $match->lineupSubs();
 
         $source = imagecreatefrompng($squad->posterPath());
 
@@ -51,23 +54,10 @@ class DrawLineupOnPoster
         $height = imagesy($source);
         $unit = $width / 1000;
 
-        $image = imagecreatetruecolor($width, $height);
-        imagealphablending($image, true);
-        imagefill($image, 0, 0, imagecolorallocate($image, 8, 8, 12));
-
-        $bandBottom = (int) round($height * self::ART_SHARE);
-        imagecopy($image, $source, 0, 0, 0, (int) round($height * $squad->posterArtOffset()), $width, $bandBottom);
-        $this->fadeOut($image, $bandBottom, (int) round(140 * $unit));
-
-        [$red, $green, $blue] = $squad->imageAccent();
-        $accent = imagecolorallocate($image, $red, $green, $blue);
-        $white = imagecolorallocate($image, 245, 245, 245);
-
         $margin = (int) round(40 * $unit);
+        $bandBottom = (int) round($height * self::ART_SHARE);
         $panelTop = $bandBottom;
         $panelBottom = $height - $margin;
-
-        imagefilledrectangle($image, $margin, $panelTop, $width - $margin, $panelTop + (int) round(8 * $unit), $accent);
 
         $padding = (int) round(36 * $unit);
         $left = $margin + $padding;
@@ -82,8 +72,29 @@ class DrawLineupOnPoster
 
         $layout = $this->layout($groups, $unit * $scale, $maxWidth, $squad, $matchOn);
         $y = $panelTop + $padding + (int) round(($available - $layout['height']) / 2);
+        $lines = $layout['lines'];
 
-        foreach ($layout['lines'] as $line) {
+        if ($subs !== []) {
+            $subsLayout = $this->subsLayout($subs, $unit * $scale, $maxWidth);
+            $lines[array_key_last($lines)]['after'] = $subsLayout['gap'];
+            $lines = [...$lines, ...$subsLayout['lines']];
+            $height += (int) ceil($subsLayout['gap'] + $subsLayout['height']);
+        }
+
+        $image = imagecreatetruecolor($width, $height);
+        imagealphablending($image, true);
+        imagefill($image, 0, 0, imagecolorallocate($image, 8, 8, 12));
+
+        imagecopy($image, $source, 0, 0, 0, (int) round(imagesy($source) * $squad->posterArtOffset()), $width, $bandBottom);
+        $this->fadeOut($image, $bandBottom, (int) round(140 * $unit));
+
+        [$red, $green, $blue] = $squad->imageAccent();
+        $accent = imagecolorallocate($image, $red, $green, $blue);
+        $white = imagecolorallocate($image, 245, 245, 245);
+
+        imagefilledrectangle($image, $margin, $panelTop, $width - $margin, $panelTop + (int) round(8 * $unit), $accent);
+
+        foreach ($lines as $line) {
             $y += $line['ascent'];
             $x = $left;
 
@@ -124,9 +135,6 @@ class DrawLineupOnPoster
     {
         $titleSize = 64 * $unit;
         $subtitleSize = 26 * $unit;
-        $headingSize = 30 * $unit;
-        $nameSize = 25 * $unit;
-        $separator = '   ·   ';
 
         $lines = [
             ['ascent' => $titleSize, 'after' => 14 * $unit, 'runs' => [$this->run(mb_strtoupper($squad->label()), $this->displayFont(), $titleSize, true)]],
@@ -134,32 +142,7 @@ class DrawLineupOnPoster
         ];
 
         foreach ($groups as $assignment => $players) {
-            $lines[] = ['ascent' => $headingSize, 'after' => 12 * $unit, 'runs' => [$this->run(mb_strtoupper($assignment), $this->displayFont(), $headingSize, true)]];
-
-            $runs = [];
-            $lineWidth = 0.0;
-
-            foreach ($players as $index => $player) {
-                $name = $this->run($player, $this->fontFor($player), $nameSize, false);
-                $gap = $index === 0 ? null : $this->run($separator, $this->textFont(), $nameSize, true);
-                $needed = $name['width'] + ($gap['width'] ?? 0);
-
-                if ($runs !== [] && $lineWidth + $needed > $maxWidth) {
-                    $lines[] = ['ascent' => $nameSize, 'after' => 10 * $unit, 'runs' => $runs];
-                    $runs = [];
-                    $lineWidth = 0.0;
-                    $gap = null;
-                }
-
-                if ($gap !== null) {
-                    $runs[] = $gap;
-                }
-
-                $runs[] = $name;
-                $lineWidth += $name['width'] + ($gap['width'] ?? 0);
-            }
-
-            $lines[] = ['ascent' => $nameSize, 'after' => 28 * $unit, 'runs' => $runs];
+            array_push($lines, ...$this->groupLines($assignment, $players, $unit, $maxWidth));
         }
 
         $lines[array_key_last($lines)]['after'] = 0;
@@ -168,6 +151,66 @@ class DrawLineupOnPoster
             'height' => array_sum(array_map(fn (array $line): float => $line['ascent'] + $line['after'], $lines)),
             'lines' => $lines,
         ];
+    }
+
+    /**
+     * Lay out the subs as one more group, at the lineup's scale, to hang below it.
+     *
+     * @param  list<string>  $subs
+     * @return array{gap: float, height: float, lines: list<array{ascent: float, after: float, runs: list<array{text: string, font: string, size: float, width: float, accent: bool}>}>}
+     */
+    private function subsLayout(array $subs, float $unit, int $maxWidth): array
+    {
+        $lines = $this->groupLines('Subs', $subs, $unit, $maxWidth);
+        $lines[array_key_last($lines)]['after'] = 0;
+
+        return [
+            'gap' => 28 * $unit,
+            'height' => array_sum(array_map(fn (array $line): float => $line['ascent'] + $line['after'], $lines)),
+            'lines' => $lines,
+        ];
+    }
+
+    /**
+     * A group's heading followed by its names, wrapped to fit the panel.
+     *
+     * @param  list<string>  $players
+     * @return list<array{ascent: float, after: float, runs: list<array{text: string, font: string, size: float, width: float, accent: bool}>}>
+     */
+    private function groupLines(string $heading, array $players, float $unit, int $maxWidth): array
+    {
+        $headingSize = 30 * $unit;
+        $nameSize = 25 * $unit;
+        $separator = '   ·   ';
+
+        $lines = [['ascent' => $headingSize, 'after' => 12 * $unit, 'runs' => [$this->run(mb_strtoupper($heading), $this->displayFont(), $headingSize, true)]]];
+
+        $runs = [];
+        $lineWidth = 0.0;
+
+        foreach ($players as $index => $player) {
+            $name = $this->run($player, $this->fontFor($player), $nameSize, false);
+            $gap = $index === 0 ? null : $this->run($separator, $this->textFont(), $nameSize, true);
+            $needed = $name['width'] + ($gap['width'] ?? 0);
+
+            if ($runs !== [] && $lineWidth + $needed > $maxWidth) {
+                $lines[] = ['ascent' => $nameSize, 'after' => 10 * $unit, 'runs' => $runs];
+                $runs = [];
+                $lineWidth = 0.0;
+                $gap = null;
+            }
+
+            if ($gap !== null) {
+                $runs[] = $gap;
+            }
+
+            $runs[] = $name;
+            $lineWidth += $name['width'] + ($gap['width'] ?? 0);
+        }
+
+        $lines[] = ['ascent' => $nameSize, 'after' => 28 * $unit, 'runs' => $runs];
+
+        return $lines;
     }
 
     /**

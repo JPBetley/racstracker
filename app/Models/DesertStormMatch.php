@@ -170,6 +170,23 @@ class DesertStormMatch extends Model
     }
 
     /**
+     * The names of the registered substitutes, strongest first, for the foot of the lineup image.
+     *
+     * @return list<string>
+     */
+    public function lineupSubs(): array
+    {
+        $this->loadMissing('registrants');
+
+        return $this->registrants
+            ->where('role', DesertStormRole::Sub)
+            ->sortByDesc('hero_power')
+            ->pluck('name')
+            ->values()
+            ->all();
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
