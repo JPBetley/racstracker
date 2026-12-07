@@ -76,6 +76,22 @@ test('the dashboard shows who has the train today and tomorrow', function () {
         ->assertSee('Bexley');
 });
 
+test('the conductor card shows both conductors on a day, the mvp first', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+
+    $second = Member::factory()->for($team)->create(['name' => 'Ashwood']);
+    $mvp = Member::factory()->for($team)->create(['name' => 'Bexley']);
+
+    ConductorAssignment::factory()->for($team)->for($second)->on(CarbonImmutable::today())->create();
+    ConductorAssignment::factory()->for($team)->for($mvp)->on(CarbonImmutable::today())->mvp()->create();
+
+    Livewire::actingAs($user)
+        ->test('upcoming-conductors')
+        ->call('setTimezone', 'UTC')
+        ->assertSeeInOrder(['Bexley', 'Ashwood']);
+});
+
 test('the conductor card marks an mvp day', function () {
     $user = User::factory()->create();
     $team = $user->currentTeam;

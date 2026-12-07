@@ -4,6 +4,7 @@ use App\Models\ConductorAssignment;
 use App\Models\Team;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
@@ -56,30 +57,35 @@ new class extends Component
     }
 
     /**
-     * Whoever is conducting on each of those days, keyed by date.
+     * Whoever is conducting on each of those days, grouped by date, MVP first.
      *
      * The window is fetched a day wide and narrowed in PHP: the date cast writes
      * a full timestamp, so a bare `Y-m-d` upper bound drops the last day on
      * SQLite.
      *
-     * @return EloquentCollection<string, ConductorAssignment>
+     * @return Collection<string, EloquentCollection<int, ConductorAssignment>>
      */
     #[Computed]
-    public function assignments(): EloquentCollection
+    public function assignments(): Collection
     {
         $wanted = array_map(fn (array $slot): string => $slot['day']->toDateString(), $this->days);
 
         return $this->team->conductorAssignments()
             ->with('member')
             ->whereBetween('assigned_on', [$this->today->toDateString(), $this->today->addDays(2)->toDateString()])
+            ->orderByDesc('is_mvp')
+            ->orderBy('id')
             ->get()
             ->filter(fn (ConductorAssignment $assignment): bool => in_array($assignment->assigned_on->toDateString(), $wanted, true))
-            ->keyBy(fn (ConductorAssignment $assignment): string => $assignment->assigned_on->toDateString());
+            ->groupBy(fn (ConductorAssignment $assignment): string => $assignment->assigned_on->toDateString());
     }
 
-    public function assignmentFor(CarbonImmutable $day): ?ConductorAssignment
+    /**
+     * @return EloquentCollection<int, ConductorAssignment>
+     */
+    public function assignmentsFor(CarbonImmutable $day): EloquentCollection
     {
-        return $this->assignments->get($day->toDateString());
+        return $this->assignments->get($day->toDateString(), new EloquentCollection);
     }
 }; ?>
 
@@ -127,28 +133,32 @@ new class extends Component
             @endforeach
         @else
             @foreach ($this->days as $slot)
-                @php($assignment = $this->assignmentFor($slot['day']))
+                @php($assignments = $this->assignmentsFor($slot['day']))
 
                 <div wire:key="conductor-{{ $slot['key'] }}" data-test="dashboard-conductor-{{ $slot['key'] }}">
                     <flux:text size="sm" class="text-zinc-500 dark:text-zinc-400">
                         {{ $slot['label'] }} · {{ $slot['day']->format('D M j') }}
                     </flux:text>
 
-                    @if ($assignment)
-                        <div class="mt-1 flex items-center gap-2">
-                            <flux:avatar
-                                size="xs"
-                                :name="$assignment->member->name"
-                                :initials="strtoupper(substr($assignment->member->name, 0, 1))"
-                            />
+                    @if ($assignments->isNotEmpty())
+                        <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+                            @foreach ($assignments as $assignment)
+                                <div class="flex min-w-0 items-center gap-2" wire:key="conductor-{{ $slot['key'] }}-{{ $assignment->id }}">
+                                    <flux:avatar
+                                        size="xs"
+                                        :name="$assignment->member->name"
+                                        :initials="strtoupper(substr($assignment->member->name, 0, 1))"
+                                    />
 
-                            <span class="truncate font-medium">{{ $assignment->member->name }}</span>
+                                    <span class="truncate font-medium">{{ $assignment->member->name }}</span>
 
-                            @if ($assignment->is_mvp)
-                                <flux:badge size="sm" color="amber" icon="star" data-test="dashboard-conductor-mvp-badge">
-                                    {{ __('MVP') }}
-                                </flux:badge>
-                            @endif
+                                    @if ($assignment->is_mvp)
+                                        <flux:badge size="sm" color="amber" icon="star" data-test="dashboard-conductor-mvp-badge">
+                                            {{ __('MVP') }}
+                                        </flux:badge>
+                                    @endif
+                                </div>
+                            @endforeach
                         </div>
                     @else
                         <flux:text class="mt-1 text-zinc-400 dark:text-zinc-500">

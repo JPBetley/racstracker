@@ -15,6 +15,11 @@ class ConductorAssignment extends Model
     use HasFactory;
 
     /**
+     * How many members may conduct the train on one day.
+     */
+    public const PER_DAY = 2;
+
+    /**
      * Get the team this assignment belongs to.
      *
      * @return BelongsTo<Team, $this>

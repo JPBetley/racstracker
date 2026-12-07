@@ -22,7 +22,8 @@ class ImportConductorHistory extends Command
      *
      * Intended to be run once per environment on initial setup, but written to be
      * safe to repeat: a day already recorded is corrected or left alone rather than
-     * colliding with the unique index over [team_id, assigned_on].
+     * recorded twice. The file predates the second daily conductor, so it holds
+     * one conductor per day and is matched to the record by day alone.
      *
      * Names in the file were typed by hand over months, so some are older in-game
      * names and some belong to players who have since left. A row that reaches no

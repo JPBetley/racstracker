@@ -232,7 +232,7 @@
             <flux:badge color="cyan" size="sm" class="mb-2">{{ __('Train Conductor') }}</flux:badge>
             <flux:heading size="lg">{{ __('Using the Train Conductor') }}</flux:heading>
             <flux:text class="mt-1 max-w-xl">
-                {{ __('The Train Conductor tracks which alliance member "has the train" each day. The weekly planning wizard assigns conductors for a full Sunday–Saturday week, using VS scores and participation rules to determine who\'s eligible.') }}
+                {{ __('The Train Conductor tracks which alliance members "have the train" each day — two conductors per day. The weekly planning wizard assigns conductors for a full Sunday–Saturday week, using VS scores and participation rules to determine who\'s eligible.') }}
             </flux:text>
 
             <flux:text class="mt-4">
@@ -360,27 +360,27 @@
                     </div>
 
                     <div class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                        {{ __('If fewer than 6 candidates remain, you\'ll see a warning — you may need to relax your team\'s requirements.') }}
+                        {{ __('Members already scheduled earlier in the same week are marked. If there are fewer free candidates than open slots, you\'ll see a warning — you may need to relax your team\'s requirements.') }}
                     </div>
                 </x-docs.step>
 
                 <x-docs.step :number="4" title="Assign days" :last="true">
-                    {{ __('The final step shows 7 rows — one for each day of the week.') }}
+                    {{ __('The final step shows 7 rows — one for each day of the week, with two conductor slots per day. Conductors already on record for the week are filled in as they stand; only the empty slots are suggested.') }}
                     <ul class="mt-2 ml-4 list-disc space-y-1 text-sm text-zinc-500 dark:text-zinc-400">
-                        <li><strong class="text-zinc-700 dark:text-zinc-300">{{ __('Sunday') }}</strong> {{ __('is the MVP day. You pick the MVP conductor from the full roster.') }}</li>
-                        <li><strong class="text-zinc-700 dark:text-zinc-300">{{ __('Monday–Saturday') }}</strong> {{ __('are auto-filled from candidates, longest-waiting first. You can change any assignment.') }}</li>
+                        <li><strong class="text-zinc-700 dark:text-zinc-300">{{ __('Sunday') }}</strong> {{ __('is the MVP day. You pick the MVP from the full roster; the second slot is auto-filled from candidates like the other days.') }}</li>
+                        <li><strong class="text-zinc-700 dark:text-zinc-300">{{ __('Monday–Saturday') }}</strong> {{ __('are auto-filled from candidates, longest-waiting first, two per day. You can change any assignment, and clearing a slot removes that conductor when you save.') }}</li>
                     </ul>
 
                     {{-- Mock: assign days --}}
                     <div class="pointer-events-none mt-4 divide-y divide-zinc-100 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-700" aria-hidden="true">
                         @foreach ([
-                            ['day' => 'Sun Aug 23', 'member' => 'StarBlade', 'mvp' => true],
-                            ['day' => 'Mon Aug 24', 'member' => 'QueenBee', 'mvp' => false],
-                            ['day' => 'Tue Aug 25', 'member' => 'NightHawk', 'mvp' => false],
-                            ['day' => 'Wed Aug 26', 'member' => 'IronWolf', 'mvp' => false],
-                            ['day' => 'Thu Aug 27', 'member' => 'Phoenix', 'mvp' => false],
-                            ['day' => 'Fri Aug 28', 'member' => 'DragonZ', 'mvp' => false],
-                            ['day' => 'Sat Aug 29', 'member' => 'TigerKing', 'mvp' => false],
+                            ['day' => 'Sun Aug 23', 'members' => ['StarBlade', 'Valkyrie'], 'mvp' => true],
+                            ['day' => 'Mon Aug 24', 'members' => ['QueenBee', 'Orion'], 'mvp' => false],
+                            ['day' => 'Tue Aug 25', 'members' => ['NightHawk', 'Mamba'], 'mvp' => false],
+                            ['day' => 'Wed Aug 26', 'members' => ['IronWolf', 'Raven'], 'mvp' => false],
+                            ['day' => 'Thu Aug 27', 'members' => ['Phoenix', 'Kodiak'], 'mvp' => false],
+                            ['day' => 'Fri Aug 28', 'members' => ['DragonZ', 'Sable'], 'mvp' => false],
+                            ['day' => 'Sat Aug 29', 'members' => ['TigerKing', 'Nova'], 'mvp' => false],
                         ] as $row)
                             <div class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
                                 <div class="flex w-48 shrink-0 items-center gap-2">
@@ -389,10 +389,12 @@
                                         <flux:badge size="sm" color="amber" icon="star">{{ __('MVP') }}</flux:badge>
                                     @endif
                                 </div>
-                                <div class="flex-1">
-                                    <div class="rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm dark:border-zinc-600 dark:bg-zinc-800">
-                                        {{ $row['member'] }}
-                                    </div>
+                                <div class="grid flex-1 gap-3 sm:grid-cols-2">
+                                    @foreach ($row['members'] as $name)
+                                        <div class="rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm dark:border-zinc-600 dark:bg-zinc-800">
+                                            {{ $name }}
+                                        </div>
+                                    @endforeach
                                 </div>
                             </div>
                         @endforeach
@@ -405,7 +407,7 @@
             </div>
 
             <x-docs.callout>
-                {{ __('The dashboard shows today\'s and tomorrow\'s conductor at a glance, so members can quickly check who has the train without opening the full history.') }}
+                {{ __('The dashboard shows today\'s and tomorrow\'s conductors at a glance, so members can quickly check who has the train without opening the full history.') }}
             </x-docs.callout>
 
             {{-- Managing assignments --}}
@@ -414,7 +416,7 @@
                 {{ __('You don\'t have to use the weekly wizard every time. From the Train Conductor history page, you can:') }}
             </flux:text>
             <ul class="mt-3 ml-4 list-disc space-y-2 text-sm text-zinc-600 dark:text-zinc-400">
-                <li><strong class="text-zinc-700 dark:text-zinc-300">{{ __('Add a single assignment') }}</strong> — {{ __('click "Assign conductor", pick a member, date, and optionally mark them as MVP.') }}</li>
+                <li><strong class="text-zinc-700 dark:text-zinc-300">{{ __('Add a single assignment') }}</strong> — {{ __('click "Assign conductor", pick a member, date, and optionally mark them as MVP. A day holds up to two conductors.') }}</li>
                 <li><strong class="text-zinc-700 dark:text-zinc-300">{{ __('Edit an assignment') }}</strong> — {{ __('click the edit button on any row to change the member, date, or MVP status.') }}</li>
                 <li><strong class="text-zinc-700 dark:text-zinc-300">{{ __('Delete an assignment') }}</strong> — {{ __('click the delete button to remove an assignment entirely.') }}</li>
             </ul>

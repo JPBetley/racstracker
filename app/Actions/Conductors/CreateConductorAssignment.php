@@ -12,8 +12,9 @@ class CreateConductorAssignment
     /**
      * Record the member serving as train conductor on the given day.
      *
-     * A team has one conductor per day, enforced by a unique index on
-     * [team_id, assigned_on] and validated before this action is reached.
+     * A team has up to two conductors per day. A member appears at most once on
+     * a day, enforced by a unique index on [team_id, assigned_on, member_id];
+     * the per-day cap is validated before this action is reached.
      *
      * `$isMvp` marks this conductor as having earned MVP for the week. MVP is a
      * weekly award, so it lands on the one day that earned it rather than being

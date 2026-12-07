@@ -53,8 +53,8 @@ class ConductorAssignmentFactory extends Factory
     /**
      * Generate a day within the last year, never repeating one already used.
      *
-     * Assignments are unique per team per day, so colliding dates would make
-     * any factory creating more than a handful of rows fail at random.
+     * A day holds at most two conductors, so colliding dates would make any
+     * factory creating more than a handful of rows break that rule at random.
      */
     private function recentDay(): string
     {

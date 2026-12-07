@@ -42,7 +42,7 @@ test('a conductor can be assigned to a day', function () {
     ]);
 });
 
-test('a day can only have one conductor per team', function () {
+test('a day can have two conductors', function () {
     $user = User::factory()->create();
     $team = $user->currentTeam;
     ConductorAssignment::factory()->for($team)->on(CarbonImmutable::parse('2026-08-16'))->create();
@@ -53,7 +53,55 @@ test('a day can only have one conductor per team', function () {
         ->set('memberId', $member->id)
         ->set('assignedOn', '2026-08-16')
         ->call('saveAssignment')
+        ->assertHasNoErrors();
+
+    expect($team->conductorAssignments()->whereDate('assigned_on', '2026-08-16')->count())->toBe(2);
+});
+
+test('a day cannot have more than two conductors', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    ConductorAssignment::factory()->for($team)->on(CarbonImmutable::parse('2026-08-16'))->create();
+    ConductorAssignment::factory()->for($team)->on(CarbonImmutable::parse('2026-08-16'))->create();
+    $member = Member::factory()->for($team)->create();
+
+    Livewire::actingAs($user)
+        ->test('pages::conductors.index')
+        ->set('memberId', $member->id)
+        ->set('assignedOn', '2026-08-16')
+        ->call('saveAssignment')
         ->assertHasErrors('assignedOn');
+});
+
+test('a member cannot conduct twice on the same day', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $member = Member::factory()->for($team)->create();
+    ConductorAssignment::factory()->for($team)->for($member)->on(CarbonImmutable::parse('2026-08-16'))->create();
+
+    Livewire::actingAs($user)
+        ->test('pages::conductors.index')
+        ->set('memberId', $member->id)
+        ->set('assignedOn', '2026-08-16')
+        ->call('saveAssignment')
+        ->assertHasErrors('assignedOn');
+});
+
+test('editing one of a full day\'s conductors does not count against itself', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    ConductorAssignment::factory()->for($team)->on(CarbonImmutable::parse('2026-08-16'))->create();
+    $editing = ConductorAssignment::factory()->for($team)->on(CarbonImmutable::parse('2026-08-16'))->create();
+    $replacement = Member::factory()->for($team)->create();
+
+    Livewire::actingAs($user)
+        ->test('pages::conductors.index')
+        ->call('editAssignment', $editing->id)
+        ->set('memberId', $replacement->id)
+        ->call('saveAssignment')
+        ->assertHasNoErrors();
+
+    expect($editing->fresh()->member_id)->toBe($replacement->id);
 });
 
 test('the same day can be assigned in different teams', function () {

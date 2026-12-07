@@ -86,6 +86,8 @@ new #[Title('Train Conductor')] class extends Component
         return $this->team->conductorAssignments()
             ->with('member')
             ->orderByDesc('assigned_on')
+            ->orderByDesc('is_mvp')
+            ->orderBy('id')
             ->paginate(25);
     }
 
@@ -136,11 +138,12 @@ new #[Title('Train Conductor')] class extends Component
     }
 
     /**
-     * Record or amend the conductor for a day.
+     * Record or amend a conductor for a day.
      *
-     * The one-conductor-per-day rule is checked with `whereDate` rather than
-     * `Rule::unique` because the date column round-trips as a full datetime on
-     * SQLite, which a plain equality comparison would miss.
+     * A day holds up to two conductors, each a different member. Both rules are
+     * checked with `whereDate` rather than `Rule::unique` because the date column
+     * round-trips as a full datetime on SQLite, which a plain equality comparison
+     * would miss.
      */
     public function saveAssignment(CreateConductorAssignment $createAssignment, UpdateConductorAssignment $updateAssignment): void
     {
@@ -154,13 +157,15 @@ new #[Title('Train Conductor')] class extends Component
             'assignedOn' => [
                 'required', 'date',
                 function (string $attribute, mixed $value, \Closure $fail) use ($team) {
-                    $taken = $team->conductorAssignments()
+                    $sameDay = $team->conductorAssignments()
                         ->whereDate('assigned_on', $value)
                         ->when($this->editingId !== null, fn ($query) => $query->whereKeyNot($this->editingId))
-                        ->exists();
+                        ->pluck('member_id');
 
-                    if ($taken) {
-                        $fail(__('A conductor is already assigned for that day.'));
+                    if ($sameDay->contains($this->memberId)) {
+                        $fail(__('That member is already conducting that day.'));
+                    } elseif ($sameDay->count() >= ConductorAssignment::PER_DAY) {
+                        $fail(__('That day already has :count conductors.', ['count' => ConductorAssignment::PER_DAY]));
                     }
                 },
             ],
@@ -289,7 +294,7 @@ new #[Title('Train Conductor')] class extends Component
                                             size="sm"
                                             icon="trash"
                                             wire:click="deleteAssignment({{ $assignment->id }})"
-                                            wire:confirm="{{ __('Remove the assignment for :date?', ['date' => $assignment->assigned_on->format('M j, Y')]) }}"
+                                            wire:confirm="{{ __('Remove :name from :date?', ['name' => $assignment->member->name, 'date' => $assignment->assigned_on->format('M j, Y')]) }}"
                                             data-test="conductor-remove-button"
                                         />
                                     </flux:tooltip>

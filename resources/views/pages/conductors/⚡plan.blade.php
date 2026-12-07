@@ -9,6 +9,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
@@ -33,9 +34,12 @@ new #[Title('Plan Conductor Week')] class extends Component
     public array $desertStorm = [];
 
     /**
-     * The conductor picked for each of the six non-MVP days, keyed by `Y-m-d`.
+     * The conductors picked from the candidates, keyed by `Y-m-d` then slot.
      *
-     * @var array<string, int|null>
+     * Sunday's first slot is the MVP, held in `$mvpMemberId`, so Sunday only
+     * carries slot 1 here; every other day carries both slots.
+     *
+     * @var array<string, array<int, int|null>>
      */
     public array $selections = [];
 
@@ -248,40 +252,152 @@ new #[Title('Plan Conductor Week')] class extends Component
     }
 
     /**
-     * Days in the planned week that already have a conductor on record.
+     * Conductors already on record in the planned week, grouped by `Y-m-d`.
+     *
+     * Within a day the MVP comes first, then the order they were recorded in,
+     * which is the order their slots are pre-filled in.
      *
      * The range is fetched a day wide and narrowed in PHP: the date cast writes a
      * full timestamp, so a bare `Y-m-d` upper bound drops the final day on SQLite.
      *
-     * @return EloquentCollection<string, ConductorAssignment>
+     * @return Collection<string, EloquentCollection<int, ConductorAssignment>>
      */
     #[Computed]
-    public function existingDays(): EloquentCollection
+    public function existingDays(): Collection
     {
         $planned = collect([$this->planStart, ...$this->conductorDays])
             ->map(fn (CarbonImmutable $day): string => $day->toDateString());
 
         return $this->team->conductorAssignments()
-            ->with('member')
+            ->with('member.aliases')
             ->whereBetween('assigned_on', [$this->planStart->toDateString(), $this->planStart->addDays(7)->toDateString()])
+            ->orderByDesc('is_mvp')
+            ->orderBy('id')
             ->get()
             ->filter(fn (ConductorAssignment $assignment): bool => $planned->contains($assignment->assigned_on->toDateString()))
-            ->keyBy(fn (ConductorAssignment $assignment): string => $assignment->assigned_on->toDateString());
+            ->groupBy(fn (ConductorAssignment $assignment): string => $assignment->assigned_on->toDateString());
     }
 
     /**
-     * The candidates still free to take a given day.
-     *
-     * @return array<int, array{member: Member, points: int, lastConductedOn: ?CarbonImmutable, passes: bool}>
+     * How many conductors are already on record in the planned week.
      */
-    public function availableFor(string $date): array
+    #[Computed]
+    public function existingCount(): int
     {
-        $taken = collect($this->selections)->forget($date)->filter()->all();
+        return $this->existingDays->sum(fn (EloquentCollection $day): int => $day->count());
+    }
 
-        return array_values(array_filter(
-            $this->candidates,
-            fn (array $row): bool => ! in_array($row['member']->id, $taken, true),
-        ));
+    /**
+     * Candidates not already on record somewhere in the planned week.
+     */
+    #[Computed]
+    public function freeCandidateCount(): int
+    {
+        return collect($this->candidates)
+            ->reject(fn (array $row): bool => $this->isScheduledThisWeek($row))
+            ->count();
+    }
+
+    /**
+     * Whether a candidate's latest turn already falls in the planned week.
+     *
+     * @param  array{member: Member, points: int, lastConductedOn: ?CarbonImmutable, passes: bool}  $row
+     */
+    public function isScheduledThisWeek(array $row): bool
+    {
+        return $row['lastConductedOn'] !== null
+            && $row['lastConductedOn']->toDateString() >= $this->planStart->toDateString();
+    }
+
+    /**
+     * The slots the candidates fill on each day of the week, keyed by `Y-m-d`.
+     *
+     * Every slot except Sunday's first, which belongs to the MVP.
+     *
+     * @return array<string, list<int>>
+     */
+    #[Computed]
+    public function candidateSlots(): array
+    {
+        $slots = [$this->planStart->toDateString() => range(1, ConductorAssignment::PER_DAY - 1)];
+
+        foreach ($this->conductorDays as $day) {
+            $slots[$day->toDateString()] = range(0, ConductorAssignment::PER_DAY - 1);
+        }
+
+        return $slots;
+    }
+
+    /**
+     * Candidate slots with no conductor on record yet.
+     */
+    #[Computed]
+    public function openSlotCount(): int
+    {
+        $open = 0;
+
+        foreach ($this->candidateSlots as $date => $slots) {
+            $open += count($slots) - count($this->onRecordFor($date));
+        }
+
+        return $open;
+    }
+
+    /**
+     * The members on record for a day's candidate slots, keyed by slot.
+     *
+     * On Sunday the MVP is set aside, since that slot is not a candidate slot.
+     *
+     * @return array<int, int>
+     */
+    public function onRecordFor(string $date): array
+    {
+        $assignments = $this->existingDays->get($date, collect());
+
+        if ($date === $this->planStart->toDateString()) {
+            $assignments = $assignments->reject(fn (ConductorAssignment $assignment): bool => $assignment->is_mvp);
+        }
+
+        $memberIds = $assignments->pluck('member_id')->all();
+        $slots = array_slice($this->candidateSlots[$date] ?? [], 0, count($memberIds));
+
+        return array_combine($slots, array_slice($memberIds, 0, count($slots)));
+    }
+
+    /**
+     * The members offered for one slot on one day.
+     *
+     * That is the candidates plus whoever is already on record for the day — a
+     * conductor scheduled before this plan stays selectable even if they would
+     * not be a candidate now — less anyone picked elsewhere in the week.
+     *
+     * @return list<Member>
+     */
+    public function optionsFor(string $date, int $slot): array
+    {
+        $selections = $this->selections;
+
+        if (is_array($selections[$date] ?? null)) {
+            unset($selections[$date][$slot]);
+        }
+
+        $taken = collect($selections)->flatten()
+            ->push($this->mvpMemberId)
+            ->filter()
+            ->map(fn (int|string $id): int => (int) $id);
+
+        $members = collect($this->candidates)->pluck('member');
+
+        foreach ($this->existingDays->get($date, []) as $assignment) {
+            if (! $members->contains('id', $assignment->member_id)) {
+                $members->push($assignment->member);
+            }
+        }
+
+        return $members
+            ->reject(fn (Member $member): bool => $taken->contains($member->id))
+            ->values()
+            ->all();
     }
 
     public function nextStep(): void
@@ -333,17 +449,26 @@ new #[Title('Plan Conductor Week')] class extends Component
 
         $rules = ['mvpMemberId' => ['required', 'integer', Rule::exists('members', 'id')->where('team_id', $team->id)]];
 
-        foreach (array_keys($this->selections) as $date) {
-            $rules["selections.{$date}"] = $memberOfTeam;
+        /**
+         * Only the week's own days and slots are read back, so a crafted payload
+         * cannot schedule outside the week or past the per-day cap.
+         */
+        $assignments = [$this->planStart->toDateString() => [0 => $this->mvpMemberId]];
+
+        foreach ($this->candidateSlots as $date => $slots) {
+            foreach ($slots as $slot) {
+                $rules["selections.{$date}.{$slot}"] = $memberOfTeam;
+                $assignments[$date][$slot] = $this->selections[$date][$slot] ?? null;
+            }
         }
 
         $this->validate($rules, [
             'mvpMemberId.required' => __('Select the MVP for Sunday.'),
             'mvpMemberId.exists' => __('Select a member of your roster.'),
-            'selections.*.exists' => __('Select a member of your roster.'),
+            'selections.*.*.exists' => __('Select a member of your roster.'),
         ]);
 
-        $duplicates = collect($this->selections)->push($this->mvpMemberId)->filter()->duplicates();
+        $duplicates = collect($assignments)->flatten()->filter()->map(fn (int|string $id): int => (int) $id)->duplicates();
 
         if ($duplicates->isNotEmpty()) {
             $this->addError('selections', __('A member can only conduct once in a week.'));
@@ -351,12 +476,9 @@ new #[Title('Plan Conductor Week')] class extends Component
             return;
         }
 
-        $assignments = $this->selections;
-        $assignments[$this->planStart->toDateString()] = $this->mvpMemberId;
-
         $written = $saveWeekPlan->handle($team, $this->planStart, $assignments);
 
-        Flux::toast(variant: 'success', text: trans_choice('{1} :count day scheduled.|[2,*] :count days scheduled.', $written, ['count' => $written]));
+        Flux::toast(variant: 'success', text: trans_choice('{1} :count conductor scheduled.|[2,*] :count conductors scheduled.', $written, ['count' => $written]));
 
         $this->redirectRoute('conductors.index', navigate: true);
     }
@@ -394,36 +516,51 @@ new #[Title('Plan Conductor Week')] class extends Component
     }
 
     /**
-     * Fill the six days from the candidate list, longest-waiting first.
+     * Fill the week: what is on record first, then the open slots.
      *
-     * Picks the user has already made are kept as long as the member is still a
-     * candidate, so stepping back to revise Desert Storm does not throw away the
-     * rest of the week.
+     * Conductors already on record for the week are filled in as they stand, so
+     * a week planned before the second slot existed only has its gaps filled.
+     * The open slots are filled from the candidate list, longest-waiting first.
+     *
+     * Picks the user has already made are kept as long as the member is still
+     * offered for that day, so stepping back to revise Desert Storm does not
+     * throw away the rest of the week.
      */
     private function seedSelections(): void
     {
         $candidateIds = collect($this->candidates)->pluck('member.id');
+        $sunday = $this->existingDays->get($this->planStart->toDateString(), collect());
+
+        $this->mvpMemberId ??= $sunday->firstWhere('is_mvp', true)?->member_id;
 
         $selections = [];
 
-        foreach ($this->conductorDays as $day) {
-            $date = $day->toDateString();
-            $current = $this->selections[$date] ?? null;
-            $selections[$date] = $candidateIds->contains($current) ? $current : null;
+        foreach ($this->candidateSlots as $date => $slots) {
+            $onRecord = $this->onRecordFor($date);
+            $offered = $candidateIds->merge($onRecord);
+            $current = $this->selections[$date] ?? $onRecord;
+
+            foreach ($slots as $slot) {
+                $pick = isset($current[$slot]) ? (int) $current[$slot] : null;
+                $selections[$date][$slot] = $offered->contains($pick) ? $pick : null;
+            }
         }
 
-        $taken = collect($selections)->filter();
+        $taken = collect($selections)->flatten()->push($this->mvpMemberId)->filter();
+
         $available = $candidateIds->reject(fn (int $id): bool => $taken->contains($id))->values();
 
         $next = 0;
 
-        foreach ($selections as $date => $memberId) {
-            if ($memberId !== null) {
-                continue;
-            }
+        foreach ($selections as $date => $slots) {
+            foreach ($slots as $slot => $memberId) {
+                if ($memberId !== null) {
+                    continue;
+                }
 
-            $selections[$date] = $available->get($next);
-            $next++;
+                $selections[$date][$slot] = $available->get($next);
+                $next++;
+            }
         }
 
         $this->selections = $selections;
@@ -441,6 +578,10 @@ new #[Title('Plan Conductor Week')] class extends Component
             $this->eligible,
             $this->candidates,
             $this->existingDays,
+            $this->existingCount,
+            $this->candidateSlots,
+            $this->openSlotCount,
+            $this->freeCandidateCount,
             $this->desertStormDate,
             $this->desertStormPlayers,
         );
@@ -606,14 +747,14 @@ new #[Title('Plan Conductor Week')] class extends Component
                 {{ __('Candidates in order of how long since they last had the train.') }}
             </flux:text>
 
-            @if (count($this->candidates) < 6)
+            @if ($this->freeCandidateCount < $this->openSlotCount)
                 <flux:callout variant="warning" class="mt-4" icon="exclamation-triangle" data-test="plan-candidates-short">
-                    <flux:callout.heading>{{ __('Fewer candidates than days') }}</flux:callout.heading>
+                    <flux:callout.heading>{{ __('Fewer candidates than open slots') }}</flux:callout.heading>
                     <flux:callout.text>
                         {{ trans_choice(
-                            '{0} No member is eligible, so every day will be left unassigned.|{1} Only :count member is eligible, so five days will be left unassigned.|[2,*] Only :count members are eligible, so some days will be left unassigned.',
-                            count($this->candidates),
-                            ['count' => count($this->candidates)],
+                            '{0} No member is free to conduct, so every open slot will be left unassigned.|{1} Only :count member is free for :open open slots, so some will be left unassigned.|[2,*] Only :count members are free for :open open slots, so some will be left unassigned.',
+                            $this->freeCandidateCount,
+                            ['count' => $this->freeCandidateCount, 'open' => $this->openSlotCount],
                         ) }}
                     </flux:callout.text>
                 </flux:callout>
@@ -628,9 +769,15 @@ new #[Title('Plan Conductor Week')] class extends Component
                             <span class="font-medium">{{ $row['member']->name }}</span>
                         </div>
 
-                        <flux:badge size="sm" :color="$row['lastConductedOn'] ? 'zinc' : 'amber'" data-test="plan-candidate-last-conducted">
-                            {{ $row['lastConductedOn'] ? __('Last on :date', ['date' => $row['lastConductedOn']->format('M j, Y')]) : __('Never conducted') }}
-                        </flux:badge>
+                        @if ($this->isScheduledThisWeek($row))
+                            <flux:badge size="sm" color="blue" data-test="plan-candidate-scheduled">
+                                {{ __('Already on :date', ['date' => $row['lastConductedOn']->format('D M j')]) }}
+                            </flux:badge>
+                        @else
+                            <flux:badge size="sm" :color="$row['lastConductedOn'] ? 'zinc' : 'amber'" data-test="plan-candidate-last-conducted">
+                                {{ $row['lastConductedOn'] ? __('Last on :date', ['date' => $row['lastConductedOn']->format('M j, Y')]) : __('Never conducted') }}
+                            </flux:badge>
+                        @endif
                     </div>
                 @empty
                     <div class="px-4 py-8 text-center" data-test="plan-candidates-empty">
@@ -650,17 +797,17 @@ new #[Title('Plan Conductor Week')] class extends Component
             </div>
         </div>
 
-    {{-- Step 4: pick the MVP and confirm the six days --}}
+    {{-- Step 4: pick the MVP and confirm the candidate slots --}}
     @else
         <form wire:submit="save" class="mt-6" data-test="plan-assign-step">
-            @if ($this->existingDays->isNotEmpty())
-                <flux:callout variant="warning" class="mb-4" icon="exclamation-triangle" data-test="plan-existing-warning">
+            @if ($this->existingCount > 0)
+                <flux:callout variant="secondary" class="mb-4" icon="information-circle" data-test="plan-existing-warning">
                     <flux:callout.heading>{{ __('This week is already partly scheduled') }}</flux:callout.heading>
                     <flux:callout.text>
                         {{ trans_choice(
-                            '{1} :count day already has a conductor and will be overwritten.|[2,*] :count days already have a conductor and will be overwritten.',
-                            $this->existingDays->count(),
-                            ['count' => $this->existingDays->count()],
+                            '{1} :count conductor already on record is filled in below. Clearing a slot removes it when you save.|[2,*] :count conductors already on record are filled in below. Clearing a slot removes them when you save.',
+                            $this->existingCount,
+                            ['count' => $this->existingCount],
                         ) }}
                     </flux:callout.text>
                 </flux:callout>
@@ -673,10 +820,10 @@ new #[Title('Plan Conductor Week')] class extends Component
                         <flux:badge size="sm" color="amber" icon="star">{{ __('MVP') }}</flux:badge>
                     </div>
 
-                    <div class="flex-1">
+                    <div class="grid flex-1 gap-3 sm:grid-cols-2">
                         <flux:select
                             variant="combobox"
-                            wire:model="mvpMemberId"
+                            wire:model.live="mvpMemberId"
                             :placeholder="__('Select the MVP')"
                             :empty="__('No members match that name.')"
                             clearable
@@ -686,6 +833,24 @@ new #[Title('Plan Conductor Week')] class extends Component
                                 <x-member-option :member="$member" />
                             @endforeach
                         </flux:select>
+
+                        @php($sunday = $this->planStart->toDateString())
+
+                        @foreach ($this->candidateSlots[$sunday] as $slot)
+                            <flux:select
+                                variant="combobox"
+                                wire:model.live="selections.{{ $sunday }}.{{ $slot }}"
+                                wire:key="day-{{ $sunday }}-{{ $slot }}"
+                                :placeholder="__('Leave unassigned')"
+                                :empty="__('No candidates match that name.')"
+                                clearable
+                                data-test="plan-day-select-{{ $sunday }}-{{ $slot }}"
+                            >
+                                @foreach ($this->optionsFor($sunday, $slot) as $member)
+                                    <x-member-option :member="$member" />
+                                @endforeach
+                            </flux:select>
+                        @endforeach
                     </div>
                 </div>
 
@@ -697,19 +862,22 @@ new #[Title('Plan Conductor Week')] class extends Component
                             <span class="font-medium">{{ $day->format('D M j') }}</span>
                         </div>
 
-                        <div class="flex-1">
-                            <flux:select
-                                variant="combobox"
-                                wire:model.live="selections.{{ $date }}"
-                                :placeholder="__('Leave unassigned')"
-                                :empty="__('No candidates match that name.')"
-                                clearable
-                                data-test="plan-day-select-{{ $date }}"
-                            >
-                                @foreach ($this->availableFor($date) as $row)
-                                    <x-member-option :member="$row['member']" />
-                                @endforeach
-                            </flux:select>
+                        <div class="grid flex-1 gap-3 sm:grid-cols-2">
+                            @foreach ($this->candidateSlots[$date] as $slot)
+                                <flux:select
+                                    variant="combobox"
+                                    wire:model.live="selections.{{ $date }}.{{ $slot }}"
+                                    wire:key="day-{{ $date }}-{{ $slot }}"
+                                    :placeholder="__('Leave unassigned')"
+                                    :empty="__('No candidates match that name.')"
+                                    clearable
+                                    data-test="plan-day-select-{{ $date }}-{{ $slot }}"
+                                >
+                                    @foreach ($this->optionsFor($date, $slot) as $member)
+                                        <x-member-option :member="$member" />
+                                    @endforeach
+                                </flux:select>
+                            @endforeach
                         </div>
                     </div>
                 @endforeach

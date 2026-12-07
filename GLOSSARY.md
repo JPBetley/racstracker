@@ -56,11 +56,11 @@ The Member the game declares top performer of a VS Week; not necessarily the hig
 ### The train
 
 **Conductor Assignment**:
-One Member assigned to conduct the alliance train on one specific day. The game assigns conductors daily; there is at most one per day.
+One Member assigned to conduct the alliance train on one specific day. The game assigns conductors daily; since December 2026 there are at most two per day (before then, one), and a Member conducts at most once per day.
 _Avoid_: Train assignment, driver
 
 **Train Week**:
-A planning convention, not a game concept: seven consecutive Conductor Assignments planned together, running Sunday through Saturday. It starts on Sunday because that is when the previous VS Week's MVP is known, so the MVP's assignment is always the first of the week.
+A planning convention, not a game concept: the Conductor Assignments for seven consecutive days planned together, running Sunday through Saturday, two per day. It starts on Sunday because that is when the previous VS Week's results are known: Sunday's first assignment goes to the MVP, and every other slot is filled from the Members eligible for the train.
 _Avoid_: Week (unqualified), conductor week
 
 **Conductor Eligibility**:

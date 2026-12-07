@@ -9,6 +9,7 @@ use App\Models\Score;
 use App\Models\Team;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Livewire\Livewire;
 
 // 2025-01-12 is a Sunday, the day the week is planned on. The VS week deciding
@@ -311,32 +312,44 @@ test('candidates run from never conducted through to the most recent turn', func
         ->and($candidates[2]['lastConductedOn']->toDateString())->toBe('2025-01-09');
 });
 
-test('reaching the assign step pre-fills the six days from the candidate list', function () {
+/**
+ * Add members named after each letter, all on the same score.
+ *
+ * @return Collection<string, Member>
+ */
+function planLetters(Team $team, string $from, string $to): Collection
+{
+    return collect(range($from, $to))
+        ->mapWithKeys(fn (string $name): array => [$name => planMember($team, $name, 1_000)]);
+}
+
+test('reaching the assign step pre-fills every slot but the mvp\'s from the candidate list', function () {
     [$user, $team] = planUserWithTeam();
 
-    $members = collect(['A', 'B', 'C', 'D', 'E', 'F', 'G'])
-        ->map(fn (string $name): Member => planMember($team, $name, 1_000));
+    $members = planLetters($team, 'A', 'N');
 
     $component = Livewire::actingAs($user)
         ->test('pages::conductors.plan')
         ->call('nextStep')  // -> candidates
         ->call('nextStep'); // -> assign
 
-    $component->assertSet('step', 4);
+    $component->assertSet('step', 4)
+        ->assertSet('mvpMemberId', null);
 
-    // Nobody has conducted, so the order falls through to name and the seventh
-    // member is left over — there are only six days to fill.
+    // Nobody has conducted, so the order falls through to name. Sunday's first
+    // slot is the MVP's, and the fourteenth member is left over.
     expect($component->get('selections'))->toBe([
-        '2025-01-13' => $members[0]->id,
-        '2025-01-14' => $members[1]->id,
-        '2025-01-15' => $members[2]->id,
-        '2025-01-16' => $members[3]->id,
-        '2025-01-17' => $members[4]->id,
-        '2025-01-18' => $members[5]->id,
+        '2025-01-12' => [1 => $members['A']->id],
+        '2025-01-13' => [$members['B']->id, $members['C']->id],
+        '2025-01-14' => [$members['D']->id, $members['E']->id],
+        '2025-01-15' => [$members['F']->id, $members['G']->id],
+        '2025-01-16' => [$members['H']->id, $members['I']->id],
+        '2025-01-17' => [$members['J']->id, $members['K']->id],
+        '2025-01-18' => [$members['L']->id, $members['M']->id],
     ]);
 });
 
-test('days are left unassigned when there are fewer candidates than days', function () {
+test('slots are left unassigned when there are fewer candidates than slots', function () {
     [$user, $team] = planUserWithTeam();
 
     $ashwood = planMember($team, 'Ashwood', 1_000);
@@ -344,41 +357,100 @@ test('days are left unassigned when there are fewer candidates than days', funct
     $component = Livewire::actingAs($user)
         ->test('pages::conductors.plan')
         ->call('nextStep')
+        ->assertSeeHtml('data-test="plan-candidates-short"')
         ->call('nextStep');
 
     expect($component->get('selections'))->toBe([
-        '2025-01-13' => $ashwood->id,
-        '2025-01-14' => null,
-        '2025-01-15' => null,
-        '2025-01-16' => null,
-        '2025-01-17' => null,
-        '2025-01-18' => null,
+        '2025-01-12' => [1 => $ashwood->id],
+        '2025-01-13' => [null, null],
+        '2025-01-14' => [null, null],
+        '2025-01-15' => [null, null],
+        '2025-01-16' => [null, null],
+        '2025-01-17' => [null, null],
+        '2025-01-18' => [null, null],
     ]);
+});
+
+test('a week already scheduled one per day only has its open slots filled', function () {
+    [$user, $team] = planUserWithTeam();
+
+    $members = planLetters($team, 'A', 'P');
+
+    // The week as it was planned before the second slot: the MVP on Sunday and
+    // one conductor a day after it.
+    $onRecord = ['2025-01-12' => 'A', '2025-01-13' => 'B', '2025-01-14' => 'C', '2025-01-15' => 'D', '2025-01-16' => 'E', '2025-01-17' => 'F', '2025-01-18' => 'G'];
+
+    foreach ($onRecord as $date => $name) {
+        ConductorAssignment::factory()->for($team)->for($members[$name])->on(CarbonImmutable::parse($date))
+            ->create(['is_mvp' => $date === '2025-01-12']);
+    }
+
+    $component = Livewire::actingAs($user)
+        ->test('pages::conductors.plan')
+        ->call('nextStep')
+        ->assertSeeHtml('data-test="plan-candidate-scheduled"')
+        ->call('nextStep')
+        ->assertSeeHtml('data-test="plan-existing-warning"')
+        ->assertSet('mvpMemberId', $members['A']->id);
+
+    expect($component->get('selections'))->toBe([
+        '2025-01-12' => [1 => $members['H']->id],
+        '2025-01-13' => [$members['B']->id, $members['I']->id],
+        '2025-01-14' => [$members['C']->id, $members['J']->id],
+        '2025-01-15' => [$members['D']->id, $members['K']->id],
+        '2025-01-16' => [$members['E']->id, $members['L']->id],
+        '2025-01-17' => [$members['F']->id, $members['M']->id],
+        '2025-01-18' => [$members['G']->id, $members['N']->id],
+    ]);
+
+    $existingIds = $team->conductorAssignments()->pluck('id');
+
+    $component->call('save')->assertHasNoErrors();
+
+    expect($team->conductorAssignments()->count())->toBe(14)
+        ->and($team->conductorAssignments()->whereIn('id', $existingIds)->count())->toBe(7)
+        ->and($team->conductorAssignments()->where('is_mvp', true)->pluck('member_id')->all())->toBe([$members['A']->id]);
+});
+
+test('a conductor on record stays selectable even when no longer a candidate', function () {
+    [$user, $team] = planUserWithTeam(trainVsRequirement: 1_000);
+
+    planMember($team, 'Ashwood', 1_500);
+    $bexley = planMember($team, 'Bexley', 500);
+
+    ConductorAssignment::factory()->for($team)->for($bexley)->on(CarbonImmutable::parse('2025-01-14'))->create();
+
+    $component = Livewire::actingAs($user)
+        ->test('pages::conductors.plan')
+        ->call('nextStep')
+        ->call('nextStep');
+
+    expect($component->get('selections')['2025-01-14'][0])->toBe($bexley->id)
+        ->and(collect($component->instance()->optionsFor('2025-01-14', 0))->pluck('id'))->toContain($bexley->id)
+        ->and(collect($component->instance()->optionsFor('2025-01-15', 0))->pluck('id'))->not->toContain($bexley->id);
 });
 
 test('stepping back and forward keeps picks that are still candidates', function () {
     [$user, $team] = planUserWithTeam(desertStorm: true);
 
-    $members = collect(['A', 'B', 'C', 'D', 'E', 'F', 'G'])
-        ->map(fn (string $name): Member => planMember($team, $name, 1_000));
+    $members = planLetters($team, 'A', 'O');
 
     $component = Livewire::actingAs($user)
         ->test('pages::conductors.plan')
         ->call('nextStep')  // -> desert storm
         ->call('nextStep')  // -> candidates
         ->call('nextStep')  // -> assign
-        ->set('selections.2025-01-13', $members[6]->id)
+        ->set('selections.2025-01-13.1', $members['O']->id)
         ->call('previousStep')
         ->call('nextStep');
 
-    expect($component->get('selections')['2025-01-13'])->toBe($members[6]->id);
+    expect($component->get('selections')['2025-01-13'][1])->toBe($members['O']->id);
 });
 
 test('a member unticked after being picked is dropped from the day', function () {
     [$user, $team] = planUserWithTeam(desertStorm: true);
 
-    $members = collect(['A', 'B', 'C', 'D', 'E', 'F', 'G'])
-        ->map(fn (string $name): Member => planMember($team, $name, 1_000));
+    $members = planLetters($team, 'A', 'O');
 
     $component = Livewire::actingAs($user)
         ->test('pages::conductors.plan')
@@ -386,46 +458,53 @@ test('a member unticked after being picked is dropped from the day', function ()
         ->call('nextStep')
         ->call('nextStep');
 
-    expect($component->get('selections')['2025-01-13'])->toBe($members[0]->id);
+    // A takes Sunday's second slot, so B opens Monday.
+    expect($component->get('selections')['2025-01-13'][0])->toBe($members['B']->id);
 
     $component->call('previousStep')  // -> candidates
         ->call('previousStep')        // -> desert storm
-        ->set("desertStorm.{$members[0]->id}", false)
+        ->set("desertStorm.{$members['B']->id}", false)
         ->call('nextStep')
         ->call('nextStep');
 
-    // The dropped member's day is refilled from whoever is left over.
-    expect($component->get('selections')['2025-01-13'])->toBe($members[6]->id)
-        ->and(collect($component->get('selections'))->filter()->contains($members[0]->id))->toBeFalse();
+    // The dropped member's slot is refilled from whoever is left over.
+    expect($component->get('selections')['2025-01-13'][0])->toBe($members['N']->id)
+        ->and(collect($component->get('selections'))->flatten()->contains($members['B']->id))->toBeFalse();
 });
 
-test('saving writes the whole week with mvp on the sunday', function () {
+test('saving writes the whole week with the mvp first on the sunday', function () {
     [$user, $team] = planUserWithTeam();
 
-    $members = collect(['A', 'B', 'C', 'D', 'E', 'F', 'G'])
-        ->map(fn (string $name): Member => planMember($team, $name, 1_000));
+    $members = planLetters($team, 'A', 'N');
 
     Livewire::actingAs($user)
         ->test('pages::conductors.plan')
         ->call('nextStep')
         ->call('nextStep')
-        ->set('mvpMemberId', $members[6]->id)
+        ->set('mvpMemberId', $members['N']->id)
         ->call('save')
         ->assertHasNoErrors()
         ->assertRedirect(route('conductors.index'));
 
-    expect($team->conductorAssignments()->count())->toBe(7);
+    expect($team->conductorAssignments()->count())->toBe(14);
 
     $this->assertDatabaseHas('conductor_assignments', [
         'team_id' => $team->id,
-        'member_id' => $members[6]->id,
+        'member_id' => $members['N']->id,
         'assigned_on' => '2025-01-12 00:00:00',
         'is_mvp' => true,
     ]);
 
     $this->assertDatabaseHas('conductor_assignments', [
         'team_id' => $team->id,
-        'member_id' => $members[0]->id,
+        'member_id' => $members['A']->id,
+        'assigned_on' => '2025-01-12 00:00:00',
+        'is_mvp' => false,
+    ]);
+
+    $this->assertDatabaseHas('conductor_assignments', [
+        'team_id' => $team->id,
+        'member_id' => $members['C']->id,
         'assigned_on' => '2025-01-13 00:00:00',
         'is_mvp' => false,
     ]);
@@ -433,7 +512,7 @@ test('saving writes the whole week with mvp on the sunday', function () {
     expect($team->conductorAssignments()->where('is_mvp', true)->count())->toBe(1);
 });
 
-test('unassigned days produce no records', function () {
+test('unassigned slots produce no records', function () {
     [$user, $team] = planUserWithTeam(trainVsRequirement: 1);
 
     $ashwood = planMember($team, 'Ashwood', 1_000);
@@ -443,54 +522,57 @@ test('unassigned days produce no records', function () {
         ->test('pages::conductors.plan')
         ->call('nextStep')
         ->call('nextStep')
+        ->set('selections.2025-01-12.1', null)
+        ->set('selections.2025-01-13.0', $ashwood->id)
         ->set('mvpMemberId', $bexley->id)
         ->call('save')
         ->assertHasNoErrors();
 
-    // The MVP Sunday plus the one day Ashwood could fill.
+    // The MVP Sunday plus the one slot Ashwood could fill.
     expect($team->conductorAssignments()->count())->toBe(2)
         ->and($team->conductorAssignments()->where('member_id', $ashwood->id)->value('assigned_on')->toDateString())
         ->toBe('2025-01-13');
 });
 
-test('re-planning a week amends the days already on record', function () {
+test('clearing or replacing a conductor on record amends the day', function () {
     [$user, $team] = planUserWithTeam(trainVsRequirement: 1);
 
     $ashwood = planMember($team, 'Ashwood', 1_000);
     $bexley = planMember($team, 'Bexley'); // no score, so eligible for MVP but not a candidate
+    $corvid = planMember($team, 'Corvid');
 
-    $existing = ConductorAssignment::factory()
-        ->for($team)
-        ->for($bexley)
-        ->on(CarbonImmutable::parse('2025-01-13'))
-        ->create();
+    ConductorAssignment::factory()->for($team)->for($bexley)->on(CarbonImmutable::parse('2025-01-13'))->create();
+    $kept = ConductorAssignment::factory()->for($team)->for($corvid)->on(CarbonImmutable::parse('2025-01-14'))->create();
+    ConductorAssignment::factory()->for($team)->for($bexley)->on(CarbonImmutable::parse('2025-01-15'))->create();
 
     Livewire::actingAs($user)
         ->test('pages::conductors.plan')
         ->call('nextStep')
         ->call('nextStep')
         ->assertSeeHtml('data-test="plan-existing-warning"')
-        ->set('selections.2025-01-13', $ashwood->id)
+        ->set('selections.2025-01-12.1', null)
+        ->set('selections.2025-01-13.0', $ashwood->id)
+        ->set('selections.2025-01-15.0', null)
         ->set('mvpMemberId', $bexley->id)
         ->call('save')
         ->assertHasNoErrors();
 
-    expect($existing->fresh()->member_id)->toBe($ashwood->id)
-        ->and($team->conductorAssignments()->whereDate('assigned_on', '2025-01-13')->count())->toBe(1);
+    expect($team->conductorAssignments()->whereDate('assigned_on', '2025-01-13')->pluck('member_id')->all())->toBe([$ashwood->id])
+        ->and($kept->fresh())->not->toBeNull()
+        ->and($team->conductorAssignments()->whereDate('assigned_on', '2025-01-15')->exists())->toBeFalse();
 });
 
 test('a member cannot be scheduled twice in the same week', function () {
     [$user, $team] = planUserWithTeam();
 
-    $members = collect(['A', 'B', 'C', 'D', 'E', 'F'])
-        ->map(fn (string $name): Member => planMember($team, $name, 1_000));
+    $members = planLetters($team, 'A', 'F');
 
     Livewire::actingAs($user)
         ->test('pages::conductors.plan')
         ->call('nextStep')
         ->call('nextStep')
-        ->set('selections.2025-01-14', $members[0]->id)
-        ->set('mvpMemberId', $members[5]->id)
+        ->set('selections.2025-01-14.0', $members['B']->id)
+        ->set('mvpMemberId', $members['F']->id)
         ->call('save')
         ->assertHasErrors('selections');
 
@@ -500,16 +582,50 @@ test('a member cannot be scheduled twice in the same week', function () {
 test('the mvp cannot also conduct another day that week', function () {
     [$user, $team] = planUserWithTeam();
 
-    $members = collect(['A', 'B', 'C', 'D', 'E', 'F'])
-        ->map(fn (string $name): Member => planMember($team, $name, 1_000));
+    $members = planLetters($team, 'A', 'F');
 
     Livewire::actingAs($user)
         ->test('pages::conductors.plan')
         ->call('nextStep')
         ->call('nextStep')
-        ->set('mvpMemberId', $members[0]->id)
+        ->set('mvpMemberId', $members['B']->id)
         ->call('save')
         ->assertHasErrors('selections');
+});
+
+test('the mvp cannot also take sunday\'s second slot', function () {
+    [$user, $team] = planUserWithTeam();
+
+    $members = planLetters($team, 'A', 'B');
+
+    Livewire::actingAs($user)
+        ->test('pages::conductors.plan')
+        ->call('nextStep')
+        ->call('nextStep')
+        ->assertSet('selections.2025-01-12.1', $members['A']->id)
+        ->set('mvpMemberId', $members['A']->id)
+        ->call('save')
+        ->assertHasErrors('selections');
+});
+
+test('slots beyond the daily cap are ignored when saving', function () {
+    [$user, $team] = planUserWithTeam(trainVsRequirement: 1);
+
+    planLetters($team, 'A', 'D');
+    $mvp = planMember($team, 'Mvp'); // no score, so not a candidate
+    $extra = planMember($team, 'Extra');
+
+    Livewire::actingAs($user)
+        ->test('pages::conductors.plan')
+        ->call('nextStep')
+        ->call('nextStep')
+        ->set('selections.2025-01-13.2', $extra->id)
+        ->set('mvpMemberId', $mvp->id)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($team->conductorAssignments()->whereDate('assigned_on', '2025-01-13')->count())->toBe(2)
+        ->and($team->conductorAssignments()->where('member_id', $extra->id)->exists())->toBeFalse();
 });
 
 test('an mvp must be picked before the week can be saved', function () {

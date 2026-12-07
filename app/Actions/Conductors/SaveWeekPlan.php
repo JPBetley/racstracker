@@ -13,6 +13,7 @@ class SaveWeekPlan
     public function __construct(
         private CreateConductorAssignment $createAssignment,
         private UpdateConductorAssignment $updateAssignment,
+        private DeleteConductorAssignment $deleteAssignment,
     ) {}
 
     /**
@@ -21,13 +22,13 @@ class SaveWeekPlan
      * A week runs Sunday through Saturday. The leading Sunday is the MVP day —
      * the award is earned by the VS week that just finished, so it lands on the
      * first day of the week being planned rather than on a record of its own.
+     * The first conductor listed for that Sunday is the MVP.
      *
-     * Days already on record are amended rather than inserted again: assignments
-     * are unique per team per day, so re-planning a week the user has already
-     * saved would otherwise collide with that index.
+     * The plan is authoritative for every day it lists: a conductor already on
+     * record is kept, one no longer listed is removed, and a new one is added.
      *
-     * @param  array<string, int|null>  $assignments  Member ID keyed by `Y-m-d`; a null day is left unassigned.
-     * @return int The number of days written.
+     * @param  array<string, array<int, int|null>>  $assignments  Member IDs keyed by `Y-m-d`; null slots are left empty.
+     * @return int The number of conductors on record for the listed days.
      */
     public function handle(Team $team, CarbonInterface $planStart, array $assignments): int
     {
@@ -40,26 +41,34 @@ class SaveWeekPlan
              * bare `Y-m-d` in the database only lines up on some drivers.
              */
             $existing = $team->conductorAssignments()->get()
-                ->keyBy(fn (ConductorAssignment $assignment): string => $assignment->assigned_on->toDateString());
+                ->groupBy(fn (ConductorAssignment $assignment): string => $assignment->assigned_on->toDateString());
 
             $written = 0;
 
-            foreach ($assignments as $date => $memberId) {
-                if ($memberId === null) {
-                    continue;
-                }
-
-                $member = $team->roster()->findOrFail($memberId);
+            foreach ($assignments as $date => $memberIds) {
+                // Keys are kept so slot 0 stays the MVP slot even if it is empty.
+                $memberIds = array_unique(array_map(intval(...), array_filter($memberIds)));
+                $onRecord = $existing->get($date, collect())->keyBy('member_id');
                 $assignedOn = CarbonImmutable::parse($date);
-                $isMvp = $date === $mvpDay;
 
-                if ($assignment = $existing->get($date)) {
-                    $this->updateAssignment->handle($assignment, $member, $assignedOn, $isMvp);
-                } else {
-                    $this->createAssignment->handle($team, $member, $assignedOn, $isMvp);
+                foreach ($onRecord as $memberId => $assignment) {
+                    if (! in_array($memberId, $memberIds, true)) {
+                        $this->deleteAssignment->handle($assignment);
+                    }
                 }
 
-                $written++;
+                foreach ($memberIds as $slot => $memberId) {
+                    $member = $team->roster()->findOrFail($memberId);
+                    $isMvp = $date === $mvpDay && $slot === 0;
+
+                    if ($assignment = $onRecord->get($memberId)) {
+                        $this->updateAssignment->handle($assignment, $member, $assignedOn, $isMvp);
+                    } else {
+                        $this->createAssignment->handle($team, $member, $assignedOn, $isMvp);
+                    }
+
+                    $written++;
+                }
             }
 
             return $written;
