@@ -92,6 +92,34 @@ test('the conductor card shows both conductors on a day, the mvp first', functio
         ->assertSeeInOrder(['Bexley', 'Ashwood']);
 });
 
+test('the conductor card marks a missing second conductor as open', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+
+    ConductorAssignment::factory()->for($team)->on(CarbonImmutable::today())->create();
+    ConductorAssignment::factory()->for($team)->on(CarbonImmutable::today()->addDay())->create();
+    ConductorAssignment::factory()->for($team)->on(CarbonImmutable::today()->addDay())->create();
+
+    $html = Livewire::actingAs($user)
+        ->test('upcoming-conductors')
+        ->call('setTimezone', 'UTC')
+        ->html();
+
+    expect(substr_count($html, 'data-test="dashboard-conductor-open"'))->toBe(1);
+});
+
+test('a day with nobody assigned is not shown as two open slots', function () {
+    $user = User::factory()->create();
+
+    $html = Livewire::actingAs($user)
+        ->test('upcoming-conductors')
+        ->call('setTimezone', 'UTC')
+        ->html();
+
+    expect($html)->not->toContain('data-test="dashboard-conductor-open"')
+        ->and(substr_count($html, 'Nobody assigned'))->toBe(2);
+});
+
 test('the conductor card marks an mvp day', function () {
     $user = User::factory()->create();
     $team = $user->currentTeam;

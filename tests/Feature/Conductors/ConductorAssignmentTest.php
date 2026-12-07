@@ -208,7 +208,7 @@ test('the history lists the newest assignment first with its day of the week', f
 
     Livewire::actingAs($user)
         ->test('pages::conductors.index')
-        ->assertSeeInOrder(['Later', 'Aug 16, 2026', 'Sunday', 'Earlier', 'Aug 14, 2026', 'Friday']);
+        ->assertSeeInOrder(['Aug 16, 2026', 'Sunday', 'Later', 'Aug 14, 2026', 'Friday', 'Earlier']);
 });
 
 test('another team\'s assignment cannot be edited or deleted', function () {
@@ -414,4 +414,103 @@ test('a new assignment defaults to the date in the browser timezone', function (
         ->call('setTimezone', 'America/New_York')
         ->call('addAssignment')
         ->assertSet('assignedOn', '2026-08-16');
+});
+
+test('a day with two conductors is one row, mvp first', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $day = CarbonImmutable::parse('2026-08-16');
+
+    ConductorAssignment::factory()->for($team)->for(Member::factory()->for($team)->create(['name' => 'Second']))->on($day)->create();
+    ConductorAssignment::factory()->for($team)->for(Member::factory()->for($team)->create(['name' => 'Mvp']))->on($day)->mvp()->create();
+
+    $component = Livewire::actingAs($user)->test('pages::conductors.index');
+
+    $weeks = $component->instance()->weeks();
+
+    expect($weeks)->toHaveCount(1)
+        ->and($weeks[0]['days'])->toHaveCount(1)
+        ->and($weeks[0]['days'][0]['assignments']->pluck('member.name')->all())->toBe(['Mvp', 'Second']);
+
+    $component->assertSeeInOrder(['Mvp', 'Second']);
+});
+
+test('days are grouped under a divider for each train week', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+
+    // Sat Aug 15 closes the week that opened Sun Aug 9; Sun Aug 16 opens the next.
+    foreach (['2026-08-15', '2026-08-16', '2026-08-18'] as $date) {
+        ConductorAssignment::factory()->for($team)->on(CarbonImmutable::parse($date))->create();
+    }
+
+    $component = Livewire::actingAs($user)->test('pages::conductors.index');
+
+    $weeks = collect($component->instance()->weeks());
+
+    expect($weeks->map(fn (array $week): string => $week['start']->toDateString())->all())->toBe(['2026-08-16', '2026-08-09'])
+        ->and($weeks->map(fn (array $week): array => collect($week['days'])->map(fn (array $day): string => $day['date']->toDateString())->all())->all())
+        ->toBe([['2026-08-18', '2026-08-16'], ['2026-08-15']]);
+
+    $component->assertSeeInOrder(['Week of Aug 16', 'Sun Aug 16 – Sat Aug 22', 'Aug 18, 2026', 'Aug 16, 2026', 'Week of Aug 9', 'Aug 15, 2026']);
+});
+
+test('the history pages by day so a day is never split', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+
+    foreach (range(0, 14) as $offset) {
+        $day = CarbonImmutable::parse('2026-08-01')->addDays($offset);
+        ConductorAssignment::factory()->for($team)->on($day)->create();
+        ConductorAssignment::factory()->for($team)->on($day)->create();
+    }
+
+    $days = Livewire::actingAs($user)->test('pages::conductors.index')->instance()->days();
+
+    expect($days->total())->toBe(15)
+        ->and($days->count())->toBe(14)
+        ->and($days->lastPage())->toBe(2);
+});
+
+test('a second conductor can only be added from the current train week onward', function () {
+    // Wednesday; the current Train Week opened on Sunday Aug 16.
+    $this->travelTo(CarbonImmutable::parse('2026-08-19 12:00:00', 'UTC'));
+
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+
+    foreach (['2026-08-15', '2026-08-16', '2026-08-20'] as $date) {
+        ConductorAssignment::factory()->for($team)->on(CarbonImmutable::parse($date))->create();
+    }
+
+    $full = CarbonImmutable::parse('2026-08-21');
+    ConductorAssignment::factory()->for($team)->on($full)->create();
+    ConductorAssignment::factory()->for($team)->on($full)->create();
+
+    $canAdd = collect(Livewire::actingAs($user)->test('pages::conductors.index')->instance()->weeks())
+        ->flatMap(fn (array $week): array => $week['days'])
+        ->mapWithKeys(fn (array $day): array => [$day['date']->toDateString() => $day['canAddSecond']])
+        ->all();
+
+    expect($canAdd)->toBe([
+        '2026-08-21' => false,
+        '2026-08-20' => true,
+        '2026-08-16' => true,
+        '2026-08-15' => false,
+    ]);
+});
+
+test('adding a second conductor opens the form on that day', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-08-17 12:00:00', 'UTC'));
+
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+
+    ConductorAssignment::factory()->for($team)->on(CarbonImmutable::parse('2026-08-20'))->create();
+
+    Livewire::actingAs($user)
+        ->test('pages::conductors.index')
+        ->assertSeeHtml('data-test="conductor-add-second-button"')
+        ->call('addAssignment', '2026-08-20')
+        ->assertSet('assignedOn', '2026-08-20');
 });

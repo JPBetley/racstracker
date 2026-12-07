@@ -236,37 +236,51 @@
             </flux:text>
 
             <flux:text class="mt-4">
-                {{ __('Open it from the sidebar under') }} <strong>{{ __('Train Conductor') }}</strong> {{ __('(calendar icon). The main page shows a history of all assignments.') }}
+                {{ __('Open it from the sidebar under') }} <strong>{{ __('Train Conductor') }}</strong> {{ __('(calendar icon). The main page shows a history of every day\'s conductors, grouped by train week. From the current week onward, a day with only one conductor offers an "Add second" button.') }}
             </flux:text>
 
             {{-- Mock: conductor history --}}
             <div class="pointer-events-none mt-4" aria-hidden="true">
                 <flux:table>
                     <flux:table.columns>
-                        <flux:table.column>{{ __('Conductor') }}</flux:table.column>
                         <flux:table.column>{{ __('Date') }}</flux:table.column>
                         <flux:table.column>{{ __('Day') }}</flux:table.column>
+                        <flux:table.column>{{ __('Conductors') }}</flux:table.column>
                     </flux:table.columns>
                     <flux:table.rows>
+                        <flux:table.row class="bg-zinc-50 dark:bg-zinc-800/50">
+                            <flux:table.cell colspan="3">
+                                <span class="font-semibold text-zinc-800 dark:text-white">{{ __('Week of Aug 23') }}</span>
+                                <span class="ms-3 text-zinc-500 dark:text-zinc-400">{{ __('Sun Aug 23 – Sat Aug 29') }}</span>
+                            </flux:table.cell>
+                        </flux:table.row>
                         @foreach ([
-                            ['name' => 'StarBlade', 'date' => 'Aug 24, 2026', 'day' => 'Sunday', 'color' => 'yellow', 'mvp' => true],
-                            ['name' => 'IronWolf', 'date' => 'Aug 23, 2026', 'day' => 'Saturday', 'color' => 'yellow', 'mvp' => false],
-                            ['name' => 'QueenBee', 'date' => 'Aug 22, 2026', 'day' => 'Friday', 'color' => 'yellow', 'mvp' => false],
-                            ['name' => 'NightHawk', 'date' => 'Aug 21, 2026', 'day' => 'Thursday', 'color' => 'green', 'mvp' => false],
+                            ['date' => 'Aug 25, 2026', 'day' => 'Tuesday', 'color' => 'yellow', 'members' => [['NightHawk', false]], 'add' => true],
+                            ['date' => 'Aug 24, 2026', 'day' => 'Monday', 'color' => 'green', 'members' => [['QueenBee', false], ['Orion', false]], 'add' => false],
+                            ['date' => 'Aug 23, 2026', 'day' => 'Sunday', 'color' => 'zinc', 'members' => [['StarBlade', true], ['Valkyrie', false]], 'add' => false],
                         ] as $a)
                             <flux:table.row>
-                                <flux:table.cell variant="strong">
-                                    <div class="flex items-center gap-3">
-                                        <flux:avatar size="xs" :name="$a['name']" :initials="strtoupper(substr($a['name'], 0, 1))" />
-                                        {{ $a['name'] }}
-                                        @if ($a['mvp'])
-                                            <flux:badge size="sm" color="amber" icon="star">{{ __('MVP') }}</flux:badge>
-                                        @endif
-                                    </div>
-                                </flux:table.cell>
-                                <flux:table.cell>{{ $a['date'] }}</flux:table.cell>
+                                <flux:table.cell class="whitespace-nowrap">{{ $a['date'] }}</flux:table.cell>
                                 <flux:table.cell>
                                     <flux:badge size="sm" :color="$a['color']">{{ $a['day'] }}</flux:badge>
+                                </flux:table.cell>
+                                <flux:table.cell class="w-full">
+                                    <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                                        @foreach ($a['members'] as [$name, $mvp])
+                                            <div class="flex items-center gap-2">
+                                                <flux:avatar size="xs" :name="$name" :initials="strtoupper(substr($name, 0, 1))" />
+                                                <span class="font-medium text-zinc-800 dark:text-white">{{ $name }}</span>
+                                                @if ($mvp)
+                                                    <flux:badge size="sm" color="amber" icon="star">{{ __('MVP') }}</flux:badge>
+                                                @endif
+                                            </div>
+                                        @endforeach
+                                        @if ($a['add'])
+                                            <div>
+                                                <flux:button size="sm" variant="ghost" icon="plus" class="border border-dashed border-zinc-400 dark:border-zinc-500">{{ __('Add second') }}</flux:button>
+                                            </div>
+                                        @endif
+                                    </div>
                                 </flux:table.cell>
                             </flux:table.row>
                         @endforeach

@@ -6,8 +6,10 @@ use App\Actions\Conductors\UpdateConductorAssignment;
 use App\Models\ConductorAssignment;
 use App\Models\Team;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Flux\Flux;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -40,6 +42,8 @@ new #[Title('Train Conductor')] class extends Component
         }
 
         $this->timezone = $timezone;
+
+        unset($this->today, $this->currentWeekStart, $this->weeks);
     }
 
     #[Computed]
@@ -78,17 +82,76 @@ new #[Title('Train Conductor')] class extends Component
     }
 
     /**
-     * @return LengthAwarePaginator<int, ConductorAssignment>
+     * The Sunday the current Train Week opened on, in the viewer's timezone.
      */
     #[Computed]
-    public function assignments(): LengthAwarePaginator
+    public function currentWeekStart(): CarbonImmutable
+    {
+        return $this->today->isSunday()
+            ? $this->today
+            : $this->today->previous(CarbonInterface::SUNDAY);
+    }
+
+    /**
+     * The days with a conductor on record, newest first, two Train Weeks a page.
+     *
+     * Paging by day rather than by assignment keeps a day's two conductors on
+     * the same page. Grouping, not `distinct`, is what lets the paginator count
+     * days correctly.
+     *
+     * @return LengthAwarePaginator<int, object{assigned_on: string}>
+     */
+    #[Computed]
+    public function days(): LengthAwarePaginator
     {
         return $this->team->conductorAssignments()
-            ->with('member')
+            ->toBase()
+            ->select('assigned_on')
+            ->groupBy('assigned_on')
             ->orderByDesc('assigned_on')
+            ->paginate(14);
+    }
+
+    /**
+     * The page's days grouped into Train Weeks, newest first.
+     *
+     * Each day carries its conductors, MVP first, and whether it still has room
+     * for a second one worth offering: only from the current Train Week onward,
+     * since past weeks were run with a single conductor.
+     *
+     * @return list<array{start: CarbonImmutable, days: list<array{date: CarbonImmutable, assignments: EloquentCollection<int, ConductorAssignment>, canAddSecond: bool}>}>
+     */
+    #[Computed]
+    public function weeks(): array
+    {
+        $rawDates = collect($this->days->items())->pluck('assigned_on');
+
+        $assignments = $this->team->conductorAssignments()
+            ->with('member')
+            ->whereIn('assigned_on', $rawDates)
             ->orderByDesc('is_mvp')
             ->orderBy('id')
-            ->paginate(25);
+            ->get()
+            ->groupBy(fn (ConductorAssignment $assignment): string => $assignment->assigned_on->toDateString());
+
+        $currentWeekStart = $this->currentWeekStart->toDateString();
+        $weeks = [];
+
+        foreach ($rawDates as $rawDate) {
+            $date = CarbonImmutable::parse($rawDate)->startOfDay();
+            $start = $date->isSunday() ? $date : $date->previous(CarbonInterface::SUNDAY);
+            $dayAssignments = $assignments->get($date->toDateString(), new EloquentCollection);
+
+            $weeks[$start->toDateString()] ??= ['start' => $start, 'days' => []];
+            $weeks[$start->toDateString()]['days'][] = [
+                'date' => $date,
+                'assignments' => $dayAssignments,
+                'canAddSecond' => $dayAssignments->count() < ConductorAssignment::PER_DAY
+                    && $date->toDateString() >= $currentWeekStart,
+            ];
+        }
+
+        return array_values($weeks);
     }
 
     /**
@@ -116,11 +179,16 @@ new #[Title('Train Conductor')] class extends Component
         return $members->sortBy('name')->values();
     }
 
-    public function addAssignment(): void
+    /**
+     * Open the form, on the given day when adding a second conductor to it.
+     */
+    public function addAssignment(?string $date = null): void
     {
         $this->resetForm();
 
-        $this->assignedOn = $this->today->toDateString();
+        $this->assignedOn = $date !== null && CarbonImmutable::hasFormat($date, 'Y-m-d')
+            ? $date
+            : $this->today->toDateString();
 
         Flux::modal('conductor-form')->show();
     }
@@ -188,7 +256,7 @@ new #[Title('Train Conductor')] class extends Component
             $message = __('Conductor assigned.');
         }
 
-        unset($this->assignments);
+        unset($this->days, $this->weeks);
         $this->resetForm();
 
         Flux::modal('conductor-form')->close();
@@ -201,7 +269,7 @@ new #[Title('Train Conductor')] class extends Component
 
         $deleteAssignment->handle($assignment);
 
-        unset($this->assignments);
+        unset($this->days, $this->weeks);
 
         Flux::toast(variant: 'success', text: __('Assignment removed.'));
     }
@@ -239,68 +307,96 @@ new #[Title('Train Conductor')] class extends Component
     </div>
 
     <div class="mt-6">
-        @if ($this->assignments->isNotEmpty())
-            <flux:table :paginate="$this->assignments">
+        @if ($this->days->isNotEmpty())
+            <flux:table :paginate="$this->days">
                 <flux:table.columns>
-                    <flux:table.column>{{ __('Conductor') }}</flux:table.column>
                     <flux:table.column>{{ __('Date') }}</flux:table.column>
                     <flux:table.column>{{ __('Day') }}</flux:table.column>
-                    <flux:table.column align="end">{{ __('Actions') }}</flux:table.column>
+                    <flux:table.column>{{ __('Conductors') }}</flux:table.column>
                 </flux:table.columns>
 
                 <flux:table.rows>
-                    @foreach ($this->assignments as $assignment)
-                        <flux:table.row :key="$assignment->id" data-test="conductor-row">
-                            <flux:table.cell variant="strong">
-                                <div class="flex items-center gap-3">
-                                    <flux:avatar
-                                        size="xs"
-                                        :name="$assignment->member->name"
-                                        :initials="strtoupper(substr($assignment->member->name, 0, 1))"
-                                    />
-                                    {{ $assignment->member->name }}
-
-                                    @if ($assignment->is_mvp)
-                                        <flux:badge size="sm" color="amber" icon="star" data-test="conductor-mvp-badge">
-                                            {{ __('MVP') }}
-                                        </flux:badge>
-                                    @endif
-                                </div>
-                            </flux:table.cell>
-
-                            <flux:table.cell>{{ $assignment->assigned_on->format('M j, Y') }}</flux:table.cell>
-
-                            <flux:table.cell>
-                                <flux:badge size="sm" :color="$this->dayColor($assignment->assigned_on)" data-test="conductor-day-badge">
-                                    {{ $assignment->assigned_on->format('l') }}
-                                </flux:badge>
-                            </flux:table.cell>
-
-                            <flux:table.cell align="end">
-                                <div class="flex items-center justify-end gap-2">
-                                    <flux:tooltip :content="__('Edit assignment')">
-                                        <flux:button
-                                            variant="ghost"
-                                            size="sm"
-                                            icon="pencil"
-                                            wire:click="editAssignment({{ $assignment->id }})"
-                                            data-test="conductor-edit-button"
-                                        />
-                                    </flux:tooltip>
-
-                                    <flux:tooltip :content="__('Remove assignment')">
-                                        <flux:button
-                                            variant="ghost"
-                                            size="sm"
-                                            icon="trash"
-                                            wire:click="deleteAssignment({{ $assignment->id }})"
-                                            wire:confirm="{{ __('Remove :name from :date?', ['name' => $assignment->member->name, 'date' => $assignment->assigned_on->format('M j, Y')]) }}"
-                                            data-test="conductor-remove-button"
-                                        />
-                                    </flux:tooltip>
-                                </div>
+                    @foreach ($this->weeks as $week)
+                        <flux:table.row :key="'week-'.$week['start']->toDateString()" class="bg-zinc-50 dark:bg-zinc-800/50" data-test="conductor-week-divider">
+                            <flux:table.cell colspan="3">
+                                <span class="font-semibold text-zinc-800 dark:text-white">{{ __('Week of :date', ['date' => $week['start']->format('M j')]) }}</span>
+                                <span class="ms-3 text-zinc-500 dark:text-zinc-400">{{ __('Sun :start – Sat :end', ['start' => $week['start']->format('M j'), 'end' => $week['start']->addDays(6)->format('M j')]) }}</span>
                             </flux:table.cell>
                         </flux:table.row>
+
+                        @foreach ($week['days'] as $day)
+                            <flux:table.row :key="'day-'.$day['date']->toDateString()" data-test="conductor-day-row">
+                                <flux:table.cell class="whitespace-nowrap">{{ $day['date']->format('M j, Y') }}</flux:table.cell>
+
+                                <flux:table.cell>
+                                    <flux:badge size="sm" :color="$this->dayColor($day['date'])" data-test="conductor-day-badge">
+                                        {{ $day['date']->format('l') }}
+                                    </flux:badge>
+                                </flux:table.cell>
+
+                                <flux:table.cell class="w-full">
+                                    <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                                        @foreach ($day['assignments'] as $assignment)
+                                            <div class="flex min-w-0 items-center gap-2" wire:key="assignment-{{ $assignment->id }}" data-test="conductor-row">
+                                                <flux:avatar
+                                                    size="xs"
+                                                    :name="$assignment->member->name"
+                                                    :initials="strtoupper(substr($assignment->member->name, 0, 1))"
+                                                />
+
+                                                <span class="truncate font-medium text-zinc-800 dark:text-white">{{ $assignment->member->name }}</span>
+
+                                                @if ($assignment->is_mvp)
+                                                    <flux:badge size="sm" color="amber" icon="star" data-test="conductor-mvp-badge">
+                                                        {{ __('MVP') }}
+                                                    </flux:badge>
+                                                @endif
+
+                                                <div class="ms-auto flex shrink-0 items-center">
+                                                    <flux:tooltip :content="__('Edit assignment')">
+                                                        <flux:button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            icon="pencil"
+                                                            :aria-label="__('Edit :name', ['name' => $assignment->member->name])"
+                                                            wire:click="editAssignment({{ $assignment->id }})"
+                                                            data-test="conductor-edit-button"
+                                                        />
+                                                    </flux:tooltip>
+
+                                                    <flux:tooltip :content="__('Remove assignment')">
+                                                        <flux:button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            icon="trash"
+                                                            :aria-label="__('Remove :name', ['name' => $assignment->member->name])"
+                                                            wire:click="deleteAssignment({{ $assignment->id }})"
+                                                            wire:confirm="{{ __('Remove :name from :date?', ['name' => $assignment->member->name, 'date' => $assignment->assigned_on->format('M j, Y')]) }}"
+                                                            data-test="conductor-remove-button"
+                                                        />
+                                                    </flux:tooltip>
+                                                </div>
+                                            </div>
+                                        @endforeach
+
+                                        @if ($day['canAddSecond'])
+                                            <div>
+                                                <flux:button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    icon="plus"
+                                                    class="border border-dashed border-zinc-400 dark:border-zinc-500"
+                                                    wire:click="addAssignment('{{ $day['date']->toDateString() }}')"
+                                                    data-test="conductor-add-second-button"
+                                                >
+                                                    {{ __('Add second') }}
+                                                </flux:button>
+                                            </div>
+                                        @endif
+                                    </div>
+                                </flux:table.cell>
+                            </flux:table.row>
+                        @endforeach
                     @endforeach
                 </flux:table.rows>
             </flux:table>

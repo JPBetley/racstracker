@@ -113,7 +113,7 @@ new class extends Component
         </flux:tooltip>
     </div>
 
-    <div class="mt-4 flex flex-1 flex-col justify-center gap-4">
+    <div class="mt-4 grid flex-1 grid-cols-2 content-center">
         {{--
             Until the browser reports its zone, "today" would be guessed in UTC,
             which names the wrong day's conductor for anyone whose date has not
@@ -122,28 +122,42 @@ new class extends Component
         --}}
         @if ($timezone === null)
             @foreach (['today', 'tomorrow'] as $slot)
-                <div class="animate-pulse" wire:key="conductor-skeleton-{{ $slot }}" data-test="dashboard-conductor-skeleton">
-                    <div class="h-3.5 w-28 rounded bg-zinc-200 dark:bg-zinc-700"></div>
+                <div
+                    @class(['animate-pulse min-w-0', 'pe-4' => $slot === 'today', 'border-s border-zinc-200 ps-4 dark:border-zinc-700' => $slot === 'tomorrow'])
+                    wire:key="conductor-skeleton-{{ $slot }}"
+                    data-test="dashboard-conductor-skeleton"
+                >
+                    <div class="h-3 w-24 rounded bg-zinc-200 dark:bg-zinc-700"></div>
 
-                    <div class="mt-2 flex items-center gap-2">
-                        <div class="size-6 shrink-0 rounded-full bg-zinc-200 dark:bg-zinc-700"></div>
-                        <div class="h-4 w-32 rounded bg-zinc-200 dark:bg-zinc-700"></div>
-                    </div>
+                    @foreach (range(1, \App\Models\ConductorAssignment::PER_DAY) as $line)
+                        <div class="mt-2 flex items-center gap-2">
+                            <div class="size-6 shrink-0 rounded-full bg-zinc-200 dark:bg-zinc-700"></div>
+                            <div class="h-4 w-24 rounded bg-zinc-200 dark:bg-zinc-700"></div>
+                        </div>
+                    @endforeach
                 </div>
             @endforeach
         @else
             @foreach ($this->days as $slot)
                 @php($assignments = $this->assignmentsFor($slot['day']))
 
-                <div wire:key="conductor-{{ $slot['key'] }}" data-test="dashboard-conductor-{{ $slot['key'] }}">
-                    <flux:text size="sm" class="text-zinc-500 dark:text-zinc-400">
+                <div
+                    @class(['min-w-0', 'pe-4' => $slot['key'] === 'today', 'border-s border-zinc-200 ps-4 dark:border-zinc-700' => $slot['key'] === 'tomorrow'])
+                    wire:key="conductor-{{ $slot['key'] }}"
+                    data-test="dashboard-conductor-{{ $slot['key'] }}"
+                >
+                    <flux:text size="sm" class="truncate text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         {{ $slot['label'] }} · {{ $slot['day']->format('D M j') }}
                     </flux:text>
 
-                    @if ($assignments->isNotEmpty())
-                        <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+                    @if ($assignments->isEmpty())
+                        <flux:text class="mt-2 text-zinc-500 dark:text-zinc-400">
+                            {{ __('Nobody assigned') }}
+                        </flux:text>
+                    @else
+                        <div class="mt-1 flex flex-col gap-1">
                             @foreach ($assignments as $assignment)
-                                <div class="flex min-w-0 items-center gap-2" wire:key="conductor-{{ $slot['key'] }}-{{ $assignment->id }}">
+                                <div class="flex h-7 min-w-0 items-center gap-2" wire:key="conductor-{{ $slot['key'] }}-{{ $assignment->id }}">
                                     <flux:avatar
                                         size="xs"
                                         :name="$assignment->member->name"
@@ -159,11 +173,14 @@ new class extends Component
                                     @endif
                                 </div>
                             @endforeach
+
+                            @for ($open = $assignments->count(); $open < \App\Models\ConductorAssignment::PER_DAY; $open++)
+                                <div class="flex h-7 items-center gap-2" data-test="dashboard-conductor-open">
+                                    <span class="size-6 shrink-0 rounded-full border border-dashed border-zinc-400 dark:border-zinc-500" aria-hidden="true"></span>
+                                    <span class="italic text-zinc-500 dark:text-zinc-400">{{ __('Open') }}</span>
+                                </div>
+                            @endfor
                         </div>
-                    @else
-                        <flux:text class="mt-1 text-zinc-400 dark:text-zinc-500">
-                            {{ __('Nobody assigned') }}
-                        </flux:text>
                     @endif
                 </div>
             @endforeach
